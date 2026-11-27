@@ -360,7 +360,8 @@ export const runRiskDataSeed = async () => {
     const ctxIndex = Math.floor(i / 25);
     const ctx = contextList[ctxIndex];
     const rollNum = `${ctx.prefix}-${String(i + 1).padStart(3, '0')}`;
-    const email = `student.risk.${i + 1}@${ctx.inst.code.toLowerCase()}.risk.edutrust.local`;
+    const instDomain = ctx.inst.code.toLowerCase().replace('risk_', '');
+    const email = `student.risk.${i + 1}@${instDomain}.risk.edutrust.local`;
 
     let profileType;
     if (i < 40) profileType = 'REGULAR';

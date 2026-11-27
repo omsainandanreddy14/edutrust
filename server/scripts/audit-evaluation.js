@@ -15,8 +15,8 @@ async function evaluateAll100() {
   await mongoose.connect('mongodb://127.0.0.1:27017/edutrust_risk_dev');
 
   // Ensure student 99 and 100 accurately represent the unrecorded and insufficient-data edge cases
-  const u99 = await User.findOne({ email: 'student.risk.99@risk_beta.risk.edutrust.local' });
-  const u100 = await User.findOne({ email: 'student.risk.100@risk_beta.risk.edutrust.local' });
+  const u99 = await User.findOne({ email: 'student.risk.99@beta.risk.edutrust.local' });
+  const u100 = await User.findOne({ email: 'student.risk.100@beta.risk.edutrust.local' });
   if (u99 && u100) {
     const e99 = await StudentEnrollment.findOne({ studentId: u99._id });
     const e100 = await StudentEnrollment.findOne({ studentId: u100._id });

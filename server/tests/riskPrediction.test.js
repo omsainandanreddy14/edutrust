@@ -248,9 +248,9 @@ const runTests = async () => {
       });
     }
     const facultyAlpha = await User.findOne({ email: 'faculty.thorne@alpha.risk.edutrust.local' });
-    const student1 = await User.findOne({ email: 'student.risk.1@risk_alpha.risk.edutrust.local' });
-    const student2 = await User.findOne({ email: 'student.risk.2@risk_alpha.risk.edutrust.local' });
-    const studentBeta = await User.findOne({ email: 'student.risk.51@risk_beta.risk.edutrust.local' });
+    const student1 = await User.findOne({ email: 'student.risk.1@alpha.risk.edutrust.local' });
+    const student2 = await User.findOne({ email: 'student.risk.2@alpha.risk.edutrust.local' });
+    const studentBeta = await User.findOne({ email: 'student.risk.51@beta.risk.edutrust.local' });
 
     const tokenAdminAlpha = tokenFor(adminAlpha);
     const tokenFacultyAlpha = tokenFor(facultyAlpha);
@@ -404,7 +404,7 @@ const runTests = async () => {
     );
 
     // Case 24: Actual MongoDB records produce HIGH risk classification
-    const studentHigh = await User.findOne({ email: 'student.risk.43@risk_alpha.risk.edutrust.local' });
+    const studentHigh = await User.findOne({ email: 'student.risk.43@alpha.risk.edutrust.local' });
     const facultyIT = await User.findOne({ email: 'faculty.vance@alpha.risk.edutrust.local' });
     const tokenFacultyIT = tokenFor(facultyIT);
     const test24 = await request({
@@ -419,7 +419,7 @@ const runTests = async () => {
     );
 
     // Case 25: Missing/unrecorded data produces INSUFFICIENT_DATA, not misleading LOW
-    const studentInsuf = await User.findOne({ email: 'student.risk.99@risk_beta.risk.edutrust.local' });
+    const studentInsuf = await User.findOne({ email: 'student.risk.99@beta.risk.edutrust.local' });
     let adminBeta = await User.findOne({ email: 'admin@beta.risk.edutrust.local' });
     if (!adminBeta) {
       adminBeta = await User.create({
