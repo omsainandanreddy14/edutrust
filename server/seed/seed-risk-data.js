@@ -15,6 +15,7 @@ import { AttendanceSession } from '../models/AttendanceSession.js';
 import { AttendanceRecord } from '../models/AttendanceRecord.js';
 import { Assessment } from '../models/Assessment.js';
 import { AssessmentResult } from '../models/AssessmentResult.js';
+import { validateDatabaseUri } from '../utils/dbSecurity.js';
 
 dotenv.config({ path: '../.env' });
 dotenv.config();
@@ -29,10 +30,8 @@ if (process.env.NODE_ENV === 'production') {
 const targetUri = process.env.RISK_MONGODB_URI ||
   (process.env.USE_APP_DB === 'true' ? process.env.MONGODB_URI : 'mongodb://127.0.0.1:27017/edutrust_risk_dev');
 
-if (/production|prod-cluster|live-atlas/i.test(targetUri)) {
-  console.error('[Error] Target database URI looks like a production database. Aborting for safety.');
-  process.exit(1);
-}
+// Enforce parsed URI validation against strict allowlist (Audit Item 16)
+validateDatabaseUri(targetUri);
 
 // Deterministic Pseudo-Random Number Generator (Mulberry32)
 function createPrng(seed = 0x4d595249) {

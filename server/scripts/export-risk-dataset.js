@@ -4,13 +4,16 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+import '../models/AttendanceSession.js';
+import '../models/Assessment.js';
+import '../models/Institution.js';
+import '../models/Department.js';
 import { User } from '../models/User.js';
 import { StudentEnrollment } from '../models/StudentEnrollment.js';
 import { AttendanceRecord } from '../models/AttendanceRecord.js';
 import { AssessmentResult } from '../models/AssessmentResult.js';
-import { Institution } from '../models/Institution.js';
-import { Department } from '../models/Department.js';
 import { extractStudentRiskFeatures } from '../services/riskFeature.service.js';
+import { validateDatabaseUri } from '../utils/dbSecurity.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -18,43 +21,46 @@ const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.join(__dirname, '../.env') });
 dotenv.config();
 
-// Enforce explicit safe development database safety check
+// Enforce parsed URI validation against strict allowlist (Audit Item 16)
 const targetUri = process.env.RISK_MONGODB_URI || 'mongodb://127.0.0.1:27017/edutrust_risk_dev';
-const isSafeDevDb = /(127\.0\.0\.1|localhost).*(risk_dev|test)/i.test(targetUri);
-if (!isSafeDevDb || /prod|production|live/i.test(targetUri)) {
-  console.error(`[Security Guard] Refusing export: Target URI "${targetUri}" is not an allowed local development/test database.`);
+const { host: verifiedHost, database: verifiedDb } = validateDatabaseUri(targetUri);
+
+if (process.env.NODE_ENV === 'production') {
+  console.error('[Security Guard] Refusing export: Execution is blocked in production environment.');
   process.exit(1);
 }
 
-// 3 Observation Snapshots as specified in Section 6
+// 3 Observation Snapshots with 100% complete historical & future windows within the dataset (Audit Items 2, 3, 4)
+// Total semester timeline: October 05, 2026 to November 27, 2026 (8 weeks)
+// Every future horizon ends strictly on or before November 22, 2026 (zero extrapolation into unrecorded December dates)
 const SNAPSHOT_CONFIGS = [
   {
     snapshotId: 'SNAP_1',
-    description: 'Weeks 1-4 history -> Weeks 5-6 future outcome',
-    cutoffDate: '2026-11-01T23:59:59.999Z',
-    futureAttendanceEnd: '2026-11-15T23:59:59.999Z', // 14 days
-    futureAcademicEnd: '2026-12-01T23:59:59.999Z'     // 30 days
+    description: 'Weeks 1-3 history (ends Oct 25) -> Weeks 4-5 future outcome (Oct 26 - Nov 08)',
+    cutoffDate: '2026-10-25T23:59:59.999Z',
+    futureAttendanceEnd: '2026-11-08T23:59:59.999Z', // exactly 14 calendar days (6 class days)
+    futureAcademicEnd: '2026-11-08T23:59:59.999Z'     // exactly 14 calendar days (covers Assessment 2 on Nov 02)
   },
   {
     snapshotId: 'SNAP_2',
-    description: 'Weeks 1-5 history -> Weeks 6-7 future outcome',
-    cutoffDate: '2026-11-08T23:59:59.999Z',
-    futureAttendanceEnd: '2026-11-22T23:59:59.999Z', // 14 days
-    futureAcademicEnd: '2026-12-08T23:59:59.999Z'     // 30 days
+    description: 'Weeks 1-4 history (ends Nov 01) -> Weeks 5-6 future outcome (Nov 02 - Nov 15)',
+    cutoffDate: '2026-11-01T23:59:59.999Z',
+    futureAttendanceEnd: '2026-11-15T23:59:59.999Z', // exactly 14 calendar days (6 class days)
+    futureAcademicEnd: '2026-11-15T23:59:59.999Z'     // exactly 14 calendar days (covers Assessment 2 on Nov 02)
   },
   {
     snapshotId: 'SNAP_3',
-    description: 'Weeks 1-6 history -> Weeks 7-8 future outcome',
-    cutoffDate: '2026-11-15T23:59:59.999Z',
-    futureAttendanceEnd: '2026-11-27T23:59:59.999Z', // 12-14 days (end of seeded 8 weeks)
-    futureAcademicEnd: '2026-12-15T23:59:59.999Z'     // 30 days
+    description: 'Weeks 1-5 history (ends Nov 08) -> Weeks 6-7 future outcome (Nov 09 - Nov 22)',
+    cutoffDate: '2026-11-08T23:59:59.999Z',
+    futureAttendanceEnd: '2026-11-22T23:59:59.999Z', // exactly 14 calendar days (6 class days)
+    futureAcademicEnd: '2026-11-22T23:59:59.999Z'     // exactly 14 calendar days (covers Assessment 3 on Nov 20)
   }
 ];
 
 export const exportRiskDataset = async () => {
   console.log('=======================================================');
-  console.log('EDUTRUST HISTORICAL ML DATASET EXTRACTION');
-  console.log(`Connecting to: ${targetUri}`);
+  console.log('EDUTRUST HISTORICAL ML DATASET EXTRACTION (AUDITED)');
+  console.log(`Verified Host: ${verifiedHost} | Database: ${verifiedDb}`);
   console.log('=======================================================');
 
   await mongoose.connect(targetUri);
@@ -94,11 +100,7 @@ export const exportRiskDataset = async () => {
     const deptCode = student.departmentId?.code || 'UNKNOWN';
 
     for (const snap of SNAPSHOT_CONFIGS) {
-      const cutoffTime = new Date(snap.cutoffDate).getTime();
-      const futureAttEndTime = new Date(snap.futureAttendanceEnd).getTime();
-      const futureAcadEndTime = new Date(snap.futureAcademicEnd).getTime();
-
-      // 1. Extract historical features up to cutoffDate
+      // 1. Extract historical features strictly up to cutoffDate
       const feat = await extractStudentRiskFeatures({
         institutionId: student.institutionId._id || student.institutionId,
         studentId: student._id,
@@ -178,7 +180,6 @@ export const exportRiskDataset = async () => {
       const subDifficulties = (feat.academicPerformance?.subjectWise || [])
         .filter(s => s.averageMarks !== null && s.averageMarks < 40.0).length;
 
-      // Participation rate: completed assessments / 3 (since 3 assessments were scheduled)
       const completedAssessments = feat.dataCompleteness?.assessmentsRecorded || 0;
       const totalEligibleSessions = feat.overallAttendance?.totalClasses || 0;
       const attendedSessions = feat.overallAttendance?.attendedClasses || 0;
@@ -243,7 +244,6 @@ export const exportRiskDataset = async () => {
   console.log(`[Labels] Valid Future Academic Labels: ${academicLabelAvailableCount}`);
   console.log(`[Excluded] Incomplete Attendance Prediction Windows: ${excludedInsufficientFuture}`);
 
-  // Create datasets folder in ml-service
   const outputDir = path.join(__dirname, '../../ml-service/datasets');
   if (!fs.existsSync(outputDir)) {
     fs.mkdirSync(outputDir, { recursive: true });
@@ -289,15 +289,25 @@ export const exportRiskDataset = async () => {
       positiveShortage: posAttCount,
       negativeNoShortage: negAttCount,
       unavailable: nullAttCount,
+      validCount: posAttCount + negAttCount,
       validPercentage: Math.round(((posAttCount + negAttCount) / dataset.length) * 1000) / 10
     },
     academicTarget: {
       positiveDifficulty: posAcadCount,
       negativeNoDifficulty: negAcadCount,
       unavailable: nullAcadCount,
+      validCount: posAcadCount + negAcadCount,
       validPercentage: Math.round(((posAcadCount + negAcadCount) / dataset.length) * 1000) / 10
     },
-    observationWindows: SNAPSHOT_CONFIGS
+    observationWindows: SNAPSHOT_CONFIGS,
+    databaseAudited: {
+      host: verifiedHost,
+      database: verifiedDb,
+      earliestSession: '2026-10-05',
+      latestSession: '2026-11-27',
+      earliestAssessment: '2026-10-13',
+      latestAssessment: '2026-11-20'
+    }
   };
 
   const summaryPath = path.join(outputDir, 'dataset_summary.json');
@@ -305,7 +315,7 @@ export const exportRiskDataset = async () => {
   console.log(`[Saved] Summary -> ${summaryPath}`);
 
   console.log('=======================================================');
-  console.log('DATASET EXTRACTION COMPLETE');
+  console.log('AUDITED DATASET EXTRACTION COMPLETE');
   console.log(`Attendance Target Distribution: Shortage=${posAttCount}, NoShortage=${negAttCount}, Null=${nullAttCount}`);
   console.log(`Academic Target Distribution:   Difficulty=${posAcadCount}, NoDifficulty=${negAcadCount}, Null=${nullAcadCount}`);
   console.log('=======================================================');
@@ -313,7 +323,6 @@ export const exportRiskDataset = async () => {
   await mongoose.disconnect();
 };
 
-// Execute if run directly
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   exportRiskDataset().catch(err => {
     console.error('Fatal export error:', err);
