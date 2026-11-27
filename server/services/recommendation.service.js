@@ -1,0 +1,125 @@
+/**
+ * Personalized Student Recommendation Service
+ * Produces actionable, supportive, deterministic recommendations from student risk features and warnings.
+ */
+
+export const generateRecommendations = ({
+  riskLevel = 'LOW',
+  attendance = {},
+  academic = {},
+  triggeredRules = [],
+  warningTypes = []
+}) => {
+  const recommendations = [];
+
+  const overallAtt = attendance.overallPercentage ?? 100;
+  const lowestSubject = attendance.subjectBreakdown?.find(s => s.percentage < 75);
+  const consecutiveAbsences = attendance.consecutiveAbsences ?? 0;
+  const trend = attendance.trend || 'STABLE';
+  const recovery = attendance.recoveryCalculation || {};
+  const avgMarks = academic.normalizedAverage ?? 100;
+
+  // 1. Overall attendance shortage recommendation
+  if (overallAtt < 75 || warningTypes.includes('OVERALL_ATTENDANCE_SHORTAGE')) {
+    if (recovery.isAchievable && recovery.classesRequired > 0) {
+      recommendations.push({
+        type: 'ATTENDANCE_RECOVERY',
+        category: 'ATTENDANCE',
+        priority: 'HIGH',
+        text: `Attend the next ${recovery.classesRequired} consecutive classes to raise your overall attendance to the required 75%.`
+      });
+    } else {
+      recommendations.push({
+        type: 'ATTENDANCE_REGULARITY',
+        category: 'ATTENDANCE',
+        priority: 'HIGH',
+        text: `Prioritize attending all remaining classes without absence to improve your ${overallAtt.toFixed(1)}% cumulative attendance.`
+      });
+    }
+  }
+
+  // 2. Subject-specific attendance recommendation
+  if (lowestSubject || warningTypes.includes('SUBJECT_ATTENDANCE_SHORTAGE')) {
+    const targetSub = lowestSubject || (attendance.subjectBreakdown || []).sort((a, b) => a.percentage - b.percentage)[0];
+    if (targetSub) {
+      recommendations.push({
+        type: 'SUBJECT_FOCUS',
+        category: 'SUBJECT',
+        priority: 'MEDIUM',
+        text: `Focus specifically on ${targetSub.subjectName} (${targetSub.subjectCode}), where attendance is currently ${targetSub.percentage.toFixed(1)}%.`
+      });
+    }
+  }
+
+  // 3. Consecutive absence streak recommendation
+  if (consecutiveAbsences >= 3 || warningTypes.includes('CONSECUTIVE_ABSENCES')) {
+    recommendations.push({
+      type: 'RESUME_ATTENDANCE',
+      category: 'ENGAGEMENT',
+      priority: 'HIGH',
+      text: `You have missed ${consecutiveAbsences} consecutive sessions. Contact your faculty mentor to review lecture materials and resume class participation.`
+    });
+  }
+
+  // 4. Declining attendance trend recommendation
+  if (trend === 'DECLINING' || warningTypes.includes('DECLINING_ATTENDANCE')) {
+    recommendations.push({
+      type: 'TREND_REVERSAL',
+      category: 'ATTENDANCE',
+      priority: 'MEDIUM',
+      text: `Your attendance declined over the recent 14-day window. Establish a consistent daily schedule to stabilize your attendance pattern.`
+    });
+  }
+
+  // 5. Academic difficulty recommendation
+  if ((avgMarks !== null && avgMarks < 40) || warningTypes.includes('ACADEMIC_DIFFICULTY')) {
+    recommendations.push({
+      type: 'ACADEMIC_SUPPORT',
+      category: 'ACADEMIC',
+      priority: 'HIGH',
+      text: `Your average assessment mark is ${avgMarks !== null ? avgMarks.toFixed(1) : 0}%. Seek faculty guidance during office hours and attend academic support tutorials.`
+    });
+  }
+
+  // 6. Declining academic performance recommendation
+  if (warningTypes.includes('DECLINING_ACADEMIC_PERFORMANCE')) {
+    recommendations.push({
+      type: 'REVISION_PRACTICE',
+      category: 'ACADEMIC',
+      priority: 'MEDIUM',
+      text: `Recent assessment marks show a downward trend. Review solutions from past assessments and complete practice problem sets.`
+    });
+  }
+
+  // 7. High Risk overall advisory
+  if (riskLevel === 'HIGH' || warningTypes.includes('HIGH_RISK')) {
+    recommendations.push({
+      type: 'MENTOR_CONSULTATION',
+      category: 'INTERVENTION',
+      priority: 'CRITICAL',
+      text: `Your overall academic profile requires attention. Schedule an in-person mentoring session with your assigned faculty advisor.`
+    });
+  }
+
+  // 8. Insufficient data handling
+  if (riskLevel === 'INSUFFICIENT_DATA' || warningTypes.includes('INSUFFICIENT_DATA')) {
+    return [{
+      type: 'DATA_COLLECTION',
+      category: 'INFO',
+      priority: 'INFO',
+      text: `Additional lecture attendance and assessment records are required before reliable personalized performance indicators can be generated.`
+    }];
+  }
+
+  // 9. Low risk / positive reinforcement
+  if (recommendations.length === 0 && riskLevel === 'LOW') {
+    return [{
+      type: 'POSITIVE_ENCOURAGEMENT',
+      category: 'POSITIVE',
+      priority: 'LOW',
+      text: `You're on track! Continue maintaining your regular attendance and consistent academic performance.`
+    }];
+  }
+
+  return recommendations;
+};

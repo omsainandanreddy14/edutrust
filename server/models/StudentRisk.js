@@ -206,4 +206,5 @@ studentRiskSchema.index({ institutionId: 1, riskLevel: 1 });
 studentRiskSchema.index({ institutionId: 1, sectionId: 1, riskLevel: 1 });
 studentRiskSchema.index({ institutionId: 1, departmentId: 1, riskLevel: 1 });
 
-export const StudentRisk = mongoose.model('StudentRisk', studentRiskSchema);
+export const StudentRisk = mongoose.models.StudentRisk || mongoose.model('StudentRisk', studentRiskSchema);
+export default StudentRisk;

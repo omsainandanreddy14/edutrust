@@ -28,6 +28,8 @@ import allocationRoutes from './routes/allocation.routes.js';
 import timetableRoutes from './routes/timetable.routes.js';
 import qrVerificationRoutes from './routes/qrVerification.routes.js';
 import riskRoutes from './routes/risk.routes.js';
+import warningRoutes from './routes/warning.routes.js';
+import interventionRoutes from './routes/intervention.routes.js';
 
 
 const app = express();
@@ -101,6 +103,8 @@ app.use(qrVerificationRoutes);
 app.use('/api', timetableRoutes);
 app.use('/api', module3Routes);
 app.use('/api/risk', riskRoutes);
+app.use('/api/warnings', warningRoutes);
+app.use('/api/interventions', interventionRoutes);
 
 // 404 Handler for unknown API routes
 app.use('/api/*', (req, res) => {

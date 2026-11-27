@@ -1,27 +1,55 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { Card } from '../../components/common/Card';
 import { StatusBadge, RoleBadge } from '../../components/common/Badge';
 import { BookOpen, Building2, User, Award, ShieldCheck, Sparkles, FileText } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import api from '../../services/api';
 import { StudentAcademicHistory } from '../../components/academic/StudentAcademicHistory';
+import { EarlyWarnings } from '../../components/earlyWarning/EarlyWarnings';
+import { SubjectShortages } from '../../components/earlyWarning/SubjectShortages';
+import { AttendanceRecovery } from '../../components/earlyWarning/AttendanceRecovery';
+import { AttendanceTrend } from '../../components/earlyWarning/AttendanceTrend';
+import { AcademicPerformanceAlerts } from '../../components/earlyWarning/AcademicPerformanceAlerts';
+import { Recommendations } from '../../components/earlyWarning/Recommendations';
+import { WarningHistory } from '../../components/earlyWarning/WarningHistory';
 
 export const StudentDashboard = () => {
   const { user } = useAuth();
   const [allocation, setAllocation] = useState({ enrollments: [], assignments: [] });
+  const [warnings, setWarnings] = useState([]);
+  const [recommendations, setRecommendations] = useState([]);
+  const [riskAssessment, setRiskAssessment] = useState(null);
+  const [warningsLoading, setWarningsLoading] = useState(true);
 
   useEffect(() => {
-    api.get('/allocation/mine').then((response) => setAllocation(response.data.data || { enrollments: [], assignments: [] })).catch(() => {});
+    api.get('/allocation/mine')
+      .then((response) => setAllocation(response.data.data || { enrollments: [], assignments: [] }))
+      .catch(() => {});
+
+    api.get('/warnings/me')
+      .then((res) => {
+        if (res.data.success) {
+          setWarnings(res.data.data || []);
+          setRecommendations(res.data.recommendations || []);
+          setRiskAssessment(res.data.riskAssessment || null);
+        }
+      })
+      .catch((err) => console.error('Failed to load student warnings:', err))
+      .finally(() => setWarningsLoading(false));
   }, []);
+
+  const handleWarningAcknowledge = (warningId, updatedWarning) => {
+    setWarnings((prev) =>
+      prev.map((w) => (w._id === warningId ? updatedWarning : w))
+    );
+  };
 
   if (!user) return null;
 
   const futureFeatures = [
     { name: 'Academic Records', desc: 'Module 3: Complete semester transcript & grades', icon: FileText },
     { name: 'Attendance Ledger', desc: 'Module 6: Verified attendance logs with provenance', icon: ShieldCheck },
-    { name: 'Certificates & Credentials', desc: 'Module 5: Cryptographically verifiable certificates', icon: Award },
-    { name: 'Academic Early Warning', desc: 'Module 8: Performance risk indicators', icon: Sparkles }
+    { name: 'Certificates & Credentials', desc: 'Module 5: Cryptographically verifiable certificates', icon: Award }
   ];
 
   return (
@@ -34,6 +62,14 @@ export const StudentDashboard = () => {
         </div>
         <RoleBadge role={user.role} />
       </div>
+
+      {/* 1. Academic Early Warning Section (Top Priority) */}
+      <EarlyWarnings
+        warnings={warnings}
+        riskAssessment={riskAssessment}
+        onAcknowledge={handleWarningAcknowledge}
+        loading={warningsLoading}
+      />
 
       {/* Student Affiliation Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -71,9 +107,47 @@ export const StudentDashboard = () => {
         </Card>
       </div>
 
-      {/* Upcoming Modules */}
+      {/* 2. Attendance Recovery and Trends Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <AttendanceRecovery
+          recovery={riskAssessment?.attendance?.recoveryCalculation}
+          overallAttendance={riskAssessment?.attendance?.overallPercentage}
+        />
+        <AttendanceTrend
+          trend={riskAssessment?.attendance?.trend}
+          weeklyHistory={riskAssessment?.attendance?.weeklyHistory}
+          consecutiveAbsences={riskAssessment?.attendance?.consecutiveAbsences}
+          declinePercentagePoints={riskAssessment?.attendance?.declinePercentagePoints}
+        />
+      </div>
+
+      {/* 3. Subject Shortages Breakdown */}
+      <SubjectShortages subjects={riskAssessment?.attendance?.subjectBreakdown} />
+
+      {/* 4. Academic Performance Alerts */}
+      <AcademicPerformanceAlerts academic={riskAssessment?.academic} />
+
+      {/* 5. Personalized Recommendations */}
+      <Recommendations recommendations={recommendations} />
+
+      {/* 6. Resolved Warning History */}
+      <WarningHistory warnings={warnings} />
+
+      {/* Current Academic Allocation */}
       <Card title="Current academic allocation" subtitle="Subjects and faculty for your active enrollment">
-        {allocation.enrollments.length === 0 ? <p className="text-sm text-slate-400">No active enrollment is available.</p> : <div className="space-y-2 text-sm"><p className="text-slate-300">Section: <strong>{allocation.enrollments[0].sectionId?.code}</strong></p>{allocation.assignments.map((assignment) => <div key={assignment._id} className="flex justify-between border-b border-slate-800 py-2"><span>{assignment.subjectId?.code} — {assignment.subjectId?.name}</span><span className="text-slate-400">{assignment.facultyId?.fullName}</span></div>)}</div>}
+        {allocation.enrollments.length === 0 ? (
+          <p className="text-sm text-slate-400">No active enrollment is available.</p>
+        ) : (
+          <div className="space-y-2 text-sm">
+            <p className="text-slate-300">Section: <strong>{allocation.enrollments[0].sectionId?.code}</strong></p>
+            {allocation.assignments.map((assignment) => (
+              <div key={assignment._id} className="flex justify-between border-b border-slate-800 py-2">
+                <span>{assignment.subjectId?.code} — {assignment.subjectId?.name}</span>
+                <span className="text-slate-400">{assignment.facultyId?.fullName}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </Card>
 
       {/* Multi-Semester Academic History & Transcript */}
@@ -81,7 +155,7 @@ export const StudentDashboard = () => {
 
       <div>
         <h3 className="text-sm font-bold text-slate-300 uppercase tracking-wider mb-3">Future Academic Modules</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {futureFeatures.map((feat, idx) => {
             const Icon = feat.icon;
             return (

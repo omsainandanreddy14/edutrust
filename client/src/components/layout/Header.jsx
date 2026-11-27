@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { RoleBadge } from '../common/Badge';
 import { ShieldCheck, Building, UserCheck, ExternalLink, ChevronDown, Building2, GraduationCap, BookOpen, Layers } from 'lucide-react';
+import { NotificationBell } from '../earlyWarning/NotificationBell';
 
 export const Header = () => {
   const { user } = useAuth();
@@ -53,6 +54,9 @@ export const Header = () => {
 
       {/* User Status & Controls */}
       <div className="flex items-center gap-3">
+        {/* Early Warning Notification Bell */}
+        <NotificationBell />
+
         {/* Quick Multi-Role Tab Launcher */}
         <div className="relative">
           <button

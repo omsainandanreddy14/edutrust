@@ -5,6 +5,7 @@ import { StatusBadge, RoleBadge } from '../../components/common/Badge';
 import { GraduationCap, Building2, BookOpen, Layers, Sparkles, FileCheck, Activity, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import api from '../../services/api';
+import { AtRiskStudents } from '../../components/earlyWarning/AtRiskStudents';
 
 export const FacultyDashboard = () => {
   const { user } = useAuth();
@@ -71,6 +72,9 @@ export const FacultyDashboard = () => {
           </div>
         </Card>
       </div>
+
+      {/* At-Risk Students Requiring Attention */}
+      <AtRiskStudents />
 
       {/* Reserved Future EduTrust Modules */}
       <Card title="Current teaching allocation" subtitle="Students are limited to your assigned sections">

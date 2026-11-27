@@ -6,6 +6,7 @@ import { Button } from '../../components/common/Button';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { Building2, GraduationCap, BookOpen, Layers, Users, Activity, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { RiskSummary } from '../../components/earlyWarning/RiskSummary';
 
 export const AdminDashboard = () => {
   const [data, setData] = useState(null);
@@ -76,6 +77,9 @@ export const AdminDashboard = () => {
         <MetricCard title="Active Users" value={stats.activeUsers} icon={Users} color="emerald" trend="Current Users" />
         <MetricCard title="Inactive Users" value={stats.inactiveUsers} icon={Activity} color="rose" trend="Disabled Accounts" />
       </div>
+
+      {/* Academic Early Warning Overview */}
+      <RiskSummary />
 
       {/* Quick Navigation Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">

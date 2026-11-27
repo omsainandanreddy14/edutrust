@@ -6,6 +6,7 @@ import { User } from '../models/User.js';
 import { extractStudentRiskFeatures } from '../services/riskFeature.service.js';
 import { evaluateRisk } from '../services/riskEngine.service.js';
 import { evaluateHybridRisk } from '../services/hybridRisk.service.js';
+import { evaluateAndSyncWarnings } from '../services/earlyWarning.service.js';
 import { logAudit } from '../utils/auditLogger.js';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -153,6 +154,40 @@ const evaluateAndSaveStudent = async (studentId, req) => {
       predictionMethod: evaluation.predictionMethod
     }
   });
+
+  // Sync early warnings for student
+  try {
+    await evaluateAndSyncWarnings({
+      _id: riskDoc._id,
+      institutionId: student.institutionId,
+      studentId: studentObjectId,
+      semesterId: enrollment.semesterId,
+      attendance: {
+        overallPercentage: features.overallAttendance,
+        attendedSessions: features.attendedSessions,
+        totalSessions: features.totalSessions,
+        consecutiveAbsences: features.consecutiveAbsences,
+        trend: features.attendanceTrend,
+        declinePercentagePoints: features.declinePercentagePoints,
+        subjectBreakdown: features.subjectWiseAttendance,
+        recoveryCalculation: evaluation.attendanceRecovery,
+        isDataSufficient: features.dataCompleteness?.isAttendanceSufficient
+      },
+      academic: {
+        normalizedAverage: features.academicPerformance?.normalizedAverage,
+        declinePoints: features.academicPerformance?.declinePoints,
+        subjectPerformance: features.academicPerformance?.subjectBreakdown
+      },
+      risk: {
+        score: evaluation.riskScore,
+        level: evaluation.finalRiskLevel || evaluation.riskLevel,
+        reasons: evaluation.riskReasons,
+        triggeredRules: evaluation.triggeredRules
+      }
+    });
+  } catch (warningErr) {
+    console.error('[Warning Sync Error]', warningErr.message);
+  }
 
   return formatRiskResponse(riskDoc, student);
 };
