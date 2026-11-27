@@ -134,3 +134,15 @@ def generate_descriptive_observations(
             observations.append("Historical attendance and academic indicators remain stable with low predicted shortage probability.")
 
     return observations
+
+def generate_individual_explanation(
+    input_data: Dict[str, Any],
+    probability: float,
+    global_importances: List[Dict[str, Any]] = None,
+    target_type: str = "ATTENDANCE"
+) -> List[str]:
+    """
+    Backward-compatible alias for generate_descriptive_observations.
+    """
+    return generate_descriptive_observations(input_data, probability)
+
