@@ -109,10 +109,14 @@ export const LoginPage = () => {
             </div>
           )}
 
-          <form onSubmit={handleLoginSubmit} className="space-y-5">
+          <form onSubmit={handleLoginSubmit} className="space-y-5" noValidate>
             <Input
               label="Email Address"
-              type="email"
+              type="text"
+              inputMode="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck="false"
               placeholder="user@institution.edu"
               icon={Mail}
               value={email}

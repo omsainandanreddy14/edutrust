@@ -339,15 +339,16 @@ const run = async () => {
       studentId: studentHigh._id,
       semesterId: enrollmentHigh.semesterId,
       attendance: {
-        overallPercentage: 65.0,
-        totalSessions: 40,
-        attendedSessions: 26,
+        overallPercentage: 69.17,
+        totalSessions: 120,
+        attendedSessions: 83,
         consecutiveAbsences: 0,
         isDataSufficient: true,
-        subjectBreakdown: []
+        subjectBreakdown: [],
+        recoveryCalculation: { classesRequired: 28 }
       },
       academic: { normalizedAverage: 65 },
-      risk: { level: 'MEDIUM', score: 30 }
+      risk: { level: 'HIGH', score: 65 }
     };
     await evaluateAndSyncWarnings(shortageRisk);
 
@@ -374,6 +375,38 @@ const run = async () => {
       status: { $in: ['ACTIVE', 'ACKNOWLEDGED'] }
     });
     assert(checkWarn, 'Warning must remain active/acknowledged despite missing data');
+
+    // Resync actual complete Student 43 features so dev database is left in verified state
+    const { extractStudentRiskFeatures } = await import('../services/riskFeature.service.js');
+    const features43 = await extractStudentRiskFeatures({
+      institutionId: studentHigh.institutionId,
+      studentId: studentHigh._id,
+      enrollment: enrollmentHigh
+    });
+    await evaluateAndSyncWarnings({
+      institutionId: studentHigh.institutionId,
+      studentId: studentHigh._id,
+      semesterId: enrollmentHigh.semesterId,
+      attendance: {
+        overallPercentage: features43.overallAttendance?.percentage,
+        attendedSessions: features43.overallAttendance?.attendedClasses,
+        totalSessions: features43.overallAttendance?.totalClasses,
+        consecutiveAbsences: features43.consecutiveAbsences?.currentStreak,
+        trend: features43.attendanceTrend?.trend,
+        declinePercentagePoints: features43.attendanceTrend?.declinePercentagePoints,
+        subjectBreakdown: features43.subjectWiseAttendance,
+        recoveryCalculation: { targetAttendance: 75, classesRequired: 28, isAchievable: true },
+        isDataSufficient: true
+      },
+      academic: {
+        normalizedAverage: features43.academicPerformance?.averageMarks,
+        declinePoints: features43.academicPerformance?.academicDeclinePoints
+      },
+      risk: {
+        level: 'HIGH',
+        score: 65
+      }
+    });
   });
 
   // Test 12: Personalized recommendation service

@@ -47,13 +47,16 @@ export const AtRiskStudents = () => {
   }, []);
 
   const filtered = students.filter((item) => {
-    const s = item.studentId || item.student || {};
+    const studentName = item.studentName || item.studentId?.fullName || item.student?.fullName || '';
+    const studentEmail = item.studentEmail || item.studentId?.email || item.student?.email || '';
+    const regNo = item.registrationNumber || item.studentId?.registrationNumber || '';
     const riskLevel = item.finalRiskLevel || item.riskLevel || 'LOW';
     const matchesLevel = filterLevel === 'ALL' || riskLevel === filterLevel;
     const matchesSearch =
       !search ||
-      (s.fullName && s.fullName.toLowerCase().includes(search.toLowerCase())) ||
-      (s.email && s.email.toLowerCase().includes(search.toLowerCase()));
+      studentName.toLowerCase().includes(search.toLowerCase()) ||
+      studentEmail.toLowerCase().includes(search.toLowerCase()) ||
+      regNo.toLowerCase().includes(search.toLowerCase());
     return matchesLevel && matchesSearch;
   });
 
@@ -98,7 +101,7 @@ export const AtRiskStudents = () => {
           </div>
 
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-            {['ALL', 'HIGH', 'MEDIUM', 'LOW'].map((lvl) => (
+            {['ALL', 'HIGH', 'MEDIUM', 'LOW', 'INSUFFICIENT_DATA'].map((lvl) => (
               <button
                 key={lvl}
                 type="button"
@@ -109,7 +112,7 @@ export const AtRiskStudents = () => {
                     : 'bg-slate-800/60 text-slate-400 border-slate-700/60 hover:text-slate-200'
                 }`}
               >
-                {lvl}
+                {lvl === 'INSUFFICIENT_DATA' ? 'PENDING' : lvl}
               </button>
             ))}
           </div>
@@ -127,11 +130,21 @@ export const AtRiskStudents = () => {
         ) : (
           <div className="space-y-2">
             {filtered.map((item) => {
-              const student = item.studentId || item.student || {};
+              const studentName = item.studentName || item.studentId?.fullName || item.student?.fullName || 'Student';
+              const studentEmail = item.studentEmail || item.studentId?.email || item.student?.email || '';
+              const regNo = item.registrationNumber || item.studentId?.registrationNumber || '';
+              const sectionCode = item.section?.code || item.sectionId?.code || '';
               const riskLevel = item.finalRiskLevel || item.riskLevel || 'LOW';
               const att = item.attendance || {};
               const overallAtt = item.overallAttendance ?? att.overallPercentage ?? null;
+              const avgMarks = item.averageMarks ?? item.academicPerformance?.averageMarks ?? null;
               const isExpanded = expandedStudentId === item._id;
+              const modalStudentObj = {
+                _id: item.studentId?._id || item.studentId || item._id,
+                fullName: studentName,
+                email: studentEmail,
+                registrationNumber: regNo
+              };
 
               return (
                 <div
@@ -141,21 +154,26 @@ export const AtRiskStudents = () => {
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-start gap-3">
                       <div className="w-8 h-8 rounded-full bg-slate-800 text-slate-300 flex items-center justify-center font-bold text-xs shrink-0 border border-slate-700">
-                        {student.fullName ? student.fullName.charAt(0) : 'S'}
+                        {studentName ? studentName.charAt(0) : 'S'}
                       </div>
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <h4 className="text-xs font-bold text-slate-100">{student.fullName || 'Student'}</h4>
+                          <h4 className="text-xs font-bold text-slate-100">{studentName}</h4>
                           <span className={`text-[10px] font-mono px-2 py-0.5 rounded border font-semibold ${getRiskBadge(riskLevel)}`}>
                             {riskLevel}
                           </span>
-                          {item.sectionId?.code && (
+                          {regNo && (
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-brand-300 border border-slate-700">
+                              {regNo}
+                            </span>
+                          )}
+                          {sectionCode && (
                             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-                              Section {item.sectionId.code}
+                              Section {sectionCode}
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-slate-400 mt-0.5">{student.email}</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">{studentEmail}</p>
                       </div>
                     </div>
 
@@ -167,11 +185,20 @@ export const AtRiskStudents = () => {
                         <span className="text-[10px] text-slate-400">Attendance</span>
                       </div>
 
+                      {avgMarks !== null && (
+                        <div className="text-right hidden sm:block">
+                          <span className="text-xs font-bold font-mono text-slate-200 block">
+                            {avgMarks.toFixed(1)}%
+                          </span>
+                          <span className="text-[10px] text-slate-400">Academics</span>
+                        </div>
+                      )}
+
                       <Button
                         size="sm"
                         variant="outline"
                         onClick={() => {
-                          setSelectedStudent(student);
+                          setSelectedStudent(modalStudentObj);
                           setModalOpen(true);
                         }}
                         className="text-xs py-1"

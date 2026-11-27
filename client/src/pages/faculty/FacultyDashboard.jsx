@@ -8,11 +8,22 @@ import api from '../../services/api';
 import { AtRiskStudents } from '../../components/earlyWarning/AtRiskStudents';
 
 export const FacultyDashboard = () => {
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const [allocation, setAllocation] = useState({ assignments: [], enrollments: [] });
 
   useEffect(() => {
-    api.get('/allocation/mine').then((response) => setAllocation(response.data.data || { assignments: [], enrollments: [] })).catch(() => {});
+    api.get('/allocation/mine')
+      .then((response) => setAllocation(response.data.data || { assignments: [], enrollments: [] }))
+      .catch(() => {});
+
+    // Ensure full institution and department details are loaded if not populated
+    if (user && (!user.institutionId?.name || !user.departmentId?.name)) {
+      api.get('/auth/me').then((res) => {
+        if (res.data?.success && res.data?.data) {
+          updateUser(res.data.data);
+        }
+      }).catch(() => {});
+    }
   }, []);
 
   if (!user) return null;
@@ -20,8 +31,7 @@ export const FacultyDashboard = () => {
   const futureModules = [
     { name: 'Student Academic Records', desc: 'Module 3: View & log student grade records', icon: FileCheck },
     { name: 'Attendance Capture', desc: 'Module 6: Offline-first class attendance records', icon: Activity },
-    { name: 'Continuous Assessments', desc: 'Module 3: Midterms & assignment provenance', icon: BookOpen },
-    { name: 'ML Early-Warning Risk', desc: 'Module 8: Random Forest student risk prediction', icon: Sparkles }
+    { name: 'Continuous Assessments', desc: 'Module 3: Midterms & assignment provenance', icon: BookOpen }
   ];
 
   return (

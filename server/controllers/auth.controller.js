@@ -1,4 +1,6 @@
 import { User } from '../models/User.js';
+import '../models/Institution.js';
+import '../models/Department.js';
 import { sendTokenResponse } from '../utils/jwt.js';
 import { logAudit } from '../utils/auditLogger.js';
 import bcrypt from 'bcryptjs';
@@ -29,7 +31,10 @@ export const login = async (req, res, next) => {
     }
 
     const normalizedEmail = email.toLowerCase().trim();
-    const user = await User.findOne({ email: normalizedEmail }).select('+passwordHash +status');
+    const user = await User.findOne({ email: normalizedEmail })
+      .select('+passwordHash +status')
+      .populate('institutionId', 'name code logo status')
+      .populate('departmentId', 'name code');
 
     if (!user) {
       await logAudit({

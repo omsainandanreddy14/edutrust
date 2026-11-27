@@ -43,14 +43,18 @@ export const RiskSummary = () => {
     );
   }
 
-  const riskDist = riskStats?.riskDistribution || {
+  const riskDist = riskStats?.riskDistribution || riskStats?.riskLevelBreakdown || {
     HIGH: 0,
     MEDIUM: 0,
     LOW: 0,
     INSUFFICIENT_DATA: 0
   };
 
-  const totalEvaluated = (riskDist.HIGH || 0) + (riskDist.MEDIUM || 0) + (riskDist.LOW || 0) + (riskDist.INSUFFICIENT_DATA || 0);
+  const totalEvaluated = riskStats?.summary?.totalEvaluated ?? (
+    (riskDist.HIGH || 0) + (riskDist.MEDIUM || 0) + (riskDist.LOW || 0) + (riskDist.INSUFFICIENT_DATA || 0)
+  );
+
+  const pct = (val) => totalEvaluated > 0 ? ((val / totalEvaluated) * 100).toFixed(1) : '0';
 
   return (
     <Card

@@ -11,7 +11,11 @@ export const NotificationBell = () => {
   const [loading, setLoading] = useState(false);
 
   const fetchNotifications = async () => {
-    if (!user) return;
+    if (!user) {
+      setUnreadCount(0);
+      setWarnings([]);
+      return;
+    }
     try {
       if (user.role === 'STUDENT') {
         const res = await api.get('/warnings/me', { params: { limit: 5 } });
@@ -24,6 +28,9 @@ export const NotificationBell = () => {
         if (res.data.success) {
           setUnreadCount(res.data.data?.critical || 0);
         }
+      } else {
+        setUnreadCount(0);
+        setWarnings([]);
       }
     } catch (err) {
       // Quiet fail for polling
@@ -31,10 +38,12 @@ export const NotificationBell = () => {
   };
 
   useEffect(() => {
+    setUnreadCount(0);
+    setWarnings([]);
     fetchNotifications();
     const interval = setInterval(fetchNotifications, 60000);
     return () => clearInterval(interval);
-  }, [user]);
+  }, [user?._id, user?.role]);
 
   const handleMarkAllAsRead = async () => {
     if (user.role === 'STUDENT') {

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Building2, CalendarDays, ClipboardList, GraduationCap, Layers, Plus, Search, Users } from 'lucide-react';
 import api from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { Card, MetricCard } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
@@ -46,6 +47,8 @@ const SearchableSelect = ({ title, value, options, onChange, required = true, di
 };
 
 export const AcademicManagement = ({ resource }) => {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'SUPER_ADMIN' || user?.role === 'INSTITUTION_ADMIN';
   const config = configs[resource];
   const [rows, setRows] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -136,10 +139,22 @@ export const AcademicManagement = ({ resource }) => {
 
   return <div className="space-y-6">
     {toast && <Toast type={toast.type} message={toast.message} onClose={() => setToast(null)} />}
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-5"><div><h1 className="text-2xl font-black text-slate-100">{config.title}</h1><p className="text-xs text-slate-400 mt-1">Institution-scoped academic structure management</p></div><Button variant="primary" onClick={() => setModalOpen(true)}><Plus className="w-4 h-4" />Add {config.title.slice(0, -1)}</Button></div>
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-5">
+      <div>
+        <h1 className="text-2xl font-black text-slate-100">{config.title}</h1>
+        <p className="text-xs text-slate-400 mt-1">Institution-scoped academic structure management</p>
+      </div>
+      {isAdmin && (
+        <Button variant="primary" onClick={() => setModalOpen(true)}>
+          <Plus className="w-4 h-4" />Add {config.title.slice(0, -1)}
+        </Button>
+      )}
+    </div>
     <Card className="p-4"><Input placeholder={`Search ${config.title.toLowerCase()}...`} icon={Search} value={search} onChange={(event) => setSearch(event.target.value)} /></Card>
-    {loading ? <LoadingSpinner label="Loading academic structure..." /> : rows.length === 0 ? <EmptyState title={`No ${config.title.toLowerCase()} found`} description="Create the first record to build this academic structure." /> : <Card className="overflow-x-auto p-0"><table className="w-full text-left text-sm"><thead className="border-b border-slate-800 text-xs uppercase text-slate-500"><tr>{config.columns.map((column) => <th className="px-5 py-4" key={column}>{label(column)}</th>)}<th className="px-5 py-4">Actions</th></tr></thead><tbody>{rows.map((row) => <tr className="border-b border-slate-800/60 text-slate-300" key={row._id}>{config.columns.map((column) => <td className="px-5 py-4" key={column}>{column === 'status' ? <StatusBadge status={row[column]} /> : formatCellValue(row[column], column)}</td>)}<td className="px-5 py-4"><button className="text-xs text-brand-300 hover:text-brand-200" onClick={() => toggleStatus(row)}>{row.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}</button></td></tr>)}</tbody></table></Card>}
-    <Modal isOpen={modalOpen} onClose={() => !submitting && setModalOpen(false)} title={`Create ${config.title.slice(0, -1)}`}><form className="space-y-4" onSubmit={submit}>{config.fields.map(renderField)}<div className="flex justify-end gap-3 border-t border-slate-800 pt-4"><Button variant="secondary" type="button" disabled={submitting} onClick={() => setModalOpen(false)}>Cancel</Button><Button variant="primary" type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Create'}</Button></div></form></Modal>
+    {loading ? <LoadingSpinner label="Loading academic structure..." /> : rows.length === 0 ? <EmptyState title={`No ${config.title.toLowerCase()} found`} description="No records available for this academic resource." /> : <Card className="overflow-x-auto p-0"><table className="w-full text-left text-sm"><thead className="border-b border-slate-800 text-xs uppercase text-slate-500"><tr>{config.columns.map((column) => <th className="px-5 py-4" key={column}>{label(column)}</th>)}{isAdmin && <th className="px-5 py-4">Actions</th>}</tr></thead><tbody>{rows.map((row) => <tr className="border-b border-slate-800/60 text-slate-300" key={row._id}>{config.columns.map((column) => <td className="px-5 py-4" key={column}>{column === 'status' ? <StatusBadge status={row[column]} /> : formatCellValue(row[column], column)}</td>)}{isAdmin && <td className="px-5 py-4"><button className="text-xs text-brand-300 hover:text-brand-200" onClick={() => toggleStatus(row)}>{row.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}</button></td>}</tr>)}</tbody></table></Card>}
+    {isAdmin && (
+      <Modal isOpen={modalOpen} onClose={() => !submitting && setModalOpen(false)} title={`Create ${config.title.slice(0, -1)}`}><form className="space-y-4" onSubmit={submit}>{config.fields.map(renderField)}<div className="flex justify-end gap-3 border-t border-slate-800 pt-4"><Button variant="secondary" type="button" disabled={submitting} onClick={() => setModalOpen(false)}>Cancel</Button><Button variant="primary" type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Create'}</Button></div></form></Modal>
+    )}
   </div>;
 };
 

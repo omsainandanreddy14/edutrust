@@ -543,6 +543,12 @@ export const getRiskDashboard = async (req, res, next) => {
           averageAttendance: Math.round((stats.averageAttendance || 0) * 100) / 100,
           averageRiskScore: Math.round((stats.averageRiskScore || 0) * 100) / 100
         },
+        riskDistribution: {
+          HIGH: highRiskCount,
+          MEDIUM: mediumRiskCount,
+          LOW: lowRiskCount,
+          INSUFFICIENT_DATA: insufficientDataCount
+        },
         riskLevelBreakdown: {
           HIGH: highRiskCount,
           MEDIUM: mediumRiskCount,

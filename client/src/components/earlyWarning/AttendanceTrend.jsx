@@ -69,9 +69,10 @@ export const AttendanceTrend = ({
         {/* Weekly breakdown cards/bars */}
         {weeklyHistory && weeklyHistory.length > 0 ? (
           <div className="space-y-2 pt-2 border-t border-slate-800/80">
-            <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold block">
-              Weekly Attendance Timeline
-            </span>
+            <div className="flex items-center justify-between text-[11px] text-slate-400 font-semibold">
+              <span className="uppercase tracking-wider">Weekly Attendance Timeline</span>
+              <span className="text-[10px] text-emerald-400 font-normal">75% Benchmark Threshold</span>
+            </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2">
               {weeklyHistory.map((w, idx) => {
                 const isUnavailable = w.percentage === null || w.percentage === undefined || w.totalClasses === 0;

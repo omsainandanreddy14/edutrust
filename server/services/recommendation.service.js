@@ -22,7 +22,9 @@ export const generateRecommendations = ({
     overallAtt = attendance.percentage;
   }
 
-  const lowestSubject = attendance.subjectBreakdown?.find(s => s.percentage < 75);
+  // Find lowest subject by percentage ascending
+  const sortedSubjects = [...(attendance.subjectBreakdown || [])].sort((a, b) => a.percentage - b.percentage);
+  const lowestSubject = sortedSubjects.find(s => s.percentage < 75);
   const consecutiveAbsences = typeof attendance.consecutiveAbsences === 'number'
     ? attendance.consecutiveAbsences
     : (attendance.consecutiveAbsences?.currentStreak ?? 0);
@@ -65,15 +67,15 @@ export const generateRecommendations = ({
     }
   }
 
-  // 2. Subject-specific attendance recommendation
+  // 2. Subject-specific attendance recommendation (prioritize lowest subject)
   if (lowestSubject || warningTypes.includes('SUBJECT_ATTENDANCE_SHORTAGE')) {
-    const targetSub = lowestSubject || (attendance.subjectBreakdown || []).sort((a, b) => a.percentage - b.percentage)[0];
+    const targetSub = lowestSubject || sortedSubjects[0];
     if (targetSub) {
       recommendations.push({
         type: 'SUBJECT_FOCUS',
         category: 'SUBJECT',
         priority: 'MEDIUM',
-        text: `Focus specifically on ${targetSub.subjectName} (${targetSub.subjectCode}), where attendance is currently ${targetSub.percentage.toFixed(1)}%.`
+        text: `Focus specifically on ${targetSub.subjectName} (${targetSub.subjectCode}), where attendance is lowest at ${targetSub.percentage.toFixed(1)}%.`
       });
     }
   }
