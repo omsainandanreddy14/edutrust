@@ -1,0 +1,538 @@
+import mongoose from 'mongoose';
+import { StudentRisk } from '../models/StudentRisk.js';
+import { StudentEnrollment } from '../models/StudentEnrollment.js';
+import { FacultyAssignment } from '../models/FacultyAssignment.js';
+import { User } from '../models/User.js';
+import { extractStudentRiskFeatures } from '../services/riskFeature.service.js';
+import { evaluateRisk } from '../services/riskEngine.service.js';
+import { logAudit } from '../utils/auditLogger.js';
+
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const oid = (v, name = 'id') => {
+  if (!mongoose.Types.ObjectId.isValid(v)) throw fail(400, `Invalid ${name}`);
+  return new mongoose.Types.ObjectId(v);
+};
+
+/**
+ * Validate and derive institution scope based on authenticated actor.
+ * Never trusts client-supplied institutionId for non-superadmins.
+ */
+const getTenantScope = (req) => {
+  if (req.user.role === 'SUPER_ADMIN') {
+    if (req.query.institutionId && mongoose.Types.ObjectId.isValid(req.query.institutionId)) {
+      return { institutionId: new mongoose.Types.ObjectId(req.query.institutionId) };
+    }
+    return {};
+  }
+  if (!req.user.institutionId) {
+    throw fail(403, 'User does not belong to a valid institution');
+  }
+  return { institutionId: new mongoose.Types.ObjectId(req.user.institutionId) };
+};
+
+/**
+ * Check if a faculty member is authorized to access a given section or student.
+ */
+const getFacultyAuthorizedSections = async (facultyId, institutionId) => {
+  const assignments = await FacultyAssignment.find({
+    institutionId,
+    facultyId,
+    status: 'ACTIVE'
+  }).select('sectionId').lean();
+
+  return assignments.map(a => String(a.sectionId));
+};
+
+/**
+ * Helper to evaluate and persist a single student's risk profile.
+ */
+const evaluateAndSaveStudent = async (studentId, req) => {
+  const studentObjectId = oid(studentId, 'studentId');
+  const tenantScope = getTenantScope(req);
+
+  // 1. Fetch student user
+  const student = await User.findOne({
+    _id: studentObjectId,
+    role: 'STUDENT',
+    ...(tenantScope.institutionId ? { institutionId: tenantScope.institutionId } : {})
+  }).lean();
+
+  if (!student) {
+    throw fail(404, 'Student not found in your authorized institution');
+  }
+
+  // 2. Fetch active enrollment
+  const enrollment = await StudentEnrollment.findOne({
+    studentId: studentObjectId,
+    institutionId: student.institutionId,
+    status: 'ACTIVE'
+  }).lean();
+
+  if (!enrollment) {
+    throw fail(404, 'No active enrollment found for this student');
+  }
+
+  // 3. Faculty authorization check
+  if (req.user.role === 'FACULTY') {
+    const authorizedSections = await getFacultyAuthorizedSections(req.user.id, student.institutionId);
+    if (!authorizedSections.includes(String(enrollment.sectionId))) {
+      throw fail(403, 'Faculty is not assigned to teach this student\'s section');
+    }
+  }
+
+  // 4. Extract features
+  const features = await extractStudentRiskFeatures({
+    institutionId: student.institutionId,
+    studentId: studentObjectId,
+    enrollment
+  });
+
+  // 5. Evaluate risk using the rule-based risk engine
+  const evaluation = evaluateRisk(features);
+
+  // 6. Safe upsert into StudentRisk
+  const riskDoc = await StudentRisk.findOneAndUpdate(
+    {
+      institutionId: student.institutionId,
+      studentId: studentObjectId,
+      semesterId: enrollment.semesterId
+    },
+    {
+      $set: {
+        institutionId: student.institutionId,
+        studentId: studentObjectId,
+        enrollmentId: enrollment._id,
+        departmentId: enrollment.departmentId,
+        programId: enrollment.programId,
+        academicYearId: enrollment.academicYearId,
+        semesterId: enrollment.semesterId,
+        sectionId: enrollment.sectionId,
+        overallAttendance: features.overallAttendance,
+        subjectWiseAttendance: features.subjectWiseAttendance,
+        lowestSubjectAttendance: features.lowestSubjectAttendance,
+        subjectsBelowThresholdCount: features.subjectsBelowThresholdCount,
+        consecutiveAbsences: features.consecutiveAbsences,
+        attendanceTrend: features.attendanceTrend,
+        academicPerformance: features.academicPerformance,
+        riskScore: evaluation.riskScore,
+        riskLevel: evaluation.riskLevel,
+        triggeredRules: evaluation.triggeredRules,
+        riskReasons: evaluation.riskReasons,
+        attendanceRecovery: evaluation.attendanceRecovery,
+        recommendation: evaluation.recommendation,
+        dataCompleteness: features.dataCompleteness,
+        predictionMethod: evaluation.predictionMethod,
+        ruleVersion: evaluation.ruleVersion,
+        evaluationTimestamp: evaluation.evaluationTimestamp,
+        evaluatedBy: req.user.id
+      }
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  ).populate([
+    { path: 'studentId', select: 'fullName email registrationNumber profilePhoto' },
+    { path: 'departmentId', select: 'name code' },
+    { path: 'sectionId', select: 'name code' }
+  ]).lean();
+
+  // Audit log
+  await logAudit({
+    req,
+    institutionId: student.institutionId,
+    action: 'STUDENT_RISK_EVALUATED',
+    entityType: 'StudentRisk',
+    entityId: riskDoc._id,
+    metadata: {
+      studentId: studentObjectId,
+      riskScore: evaluation.riskScore,
+      riskLevel: evaluation.riskLevel,
+      predictionMethod: evaluation.predictionMethod
+    }
+  });
+
+  return formatRiskResponse(riskDoc, student);
+};
+
+/**
+ * Format risk assessment into standard user response
+ */
+const formatRiskResponse = (riskDoc, studentDoc = null) => {
+  const student = studentDoc || riskDoc.studentId;
+  return {
+    _id: riskDoc._id,
+    studentId: student?._id || riskDoc.studentId,
+    studentName: student?.fullName || 'Student',
+    studentEmail: student?.email || '',
+    registrationNumber: student?.registrationNumber || '',
+    institutionId: riskDoc.institutionId,
+    department: riskDoc.departmentId,
+    section: riskDoc.sectionId,
+    overallAttendance: riskDoc.overallAttendance?.percentage ?? 0,
+    totalClasses: riskDoc.overallAttendance?.totalClasses ?? 0,
+    attendedClasses: riskDoc.overallAttendance?.attendedClasses ?? 0,
+    lowestSubjectAttendance: riskDoc.lowestSubjectAttendance ?? 0,
+    consecutiveAbsences: riskDoc.consecutiveAbsences?.currentStreak ?? 0,
+    maxConsecutiveAbsences: riskDoc.consecutiveAbsences?.maxStreak ?? 0,
+    attendanceDecline: riskDoc.attendanceTrend?.declinePercentagePoints ?? 0,
+    attendanceTrend: riskDoc.attendanceTrend?.trend ?? 'INSUFFICIENT_DATA',
+    averageMarks: riskDoc.academicPerformance?.averageMarks ?? null,
+    riskScore: riskDoc.riskScore,
+    riskLevel: riskDoc.riskLevel,
+    predictionMethod: riskDoc.predictionMethod || 'RULE_BASED',
+    ruleVersion: riskDoc.ruleVersion || '1.0.0',
+    riskReasons: riskDoc.riskReasons || [],
+    triggeredRules: riskDoc.triggeredRules || [],
+    subjectWiseAttendance: riskDoc.subjectWiseAttendance || [],
+    academicPerformance: riskDoc.academicPerformance || {},
+    attendanceRecovery: {
+      targetAttendance: riskDoc.attendanceRecovery?.targetAttendance ?? 75,
+      classesRequired: riskDoc.attendanceRecovery?.classesRequired ?? 0,
+      currentAttendance: riskDoc.attendanceRecovery?.currentAttendance ?? null,
+      isAchievable: riskDoc.attendanceRecovery?.isAchievable ?? true,
+      note: riskDoc.attendanceRecovery?.note || ''
+    },
+    recommendation: riskDoc.recommendation || '',
+    dataStatus: riskDoc.dataCompleteness?.status || 'SUFFICIENT',
+    evaluationTimestamp: riskDoc.evaluationTimestamp || riskDoc.updatedAt
+  };
+};
+
+// ==========================================
+// CONTROLLER HANDLERS
+// ==========================================
+
+/**
+ * POST /api/risk/evaluate/:studentId
+ * Evaluate risk for an individual student.
+ */
+export const evaluateSingleStudent = async (req, res, next) => {
+  try {
+    if (['STUDENT'].includes(req.user.role)) {
+      throw fail(403, 'Students are not authorized to trigger risk evaluations');
+    }
+
+    const { studentId } = req.params;
+    const result = await evaluateAndSaveStudent(studentId, req);
+
+    res.status(200).json({
+      success: true,
+      message: 'Student risk evaluated successfully',
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/risk/evaluate-all
+ * Bulk evaluate authorized students in bounded chunks.
+ */
+export const evaluateAllStudents = async (req, res, next) => {
+  try {
+    if (['STUDENT'].includes(req.user.role)) {
+      throw fail(403, 'Students are not authorized to trigger bulk risk evaluations');
+    }
+
+    const tenantScope = getTenantScope(req);
+    const query = { status: 'ACTIVE', ...tenantScope };
+
+    // Faculty is scoped to their authorized sections
+    if (req.user.role === 'FACULTY') {
+      const authorizedSections = await getFacultyAuthorizedSections(req.user.id, req.user.institutionId);
+      if (authorizedSections.length === 0) {
+        return res.status(200).json({
+          success: true,
+          message: 'No active sections assigned to this faculty',
+          count: 0,
+          data: []
+        });
+      }
+      query.sectionId = { $in: authorizedSections };
+    }
+
+    // Optional filters
+    if (req.body.departmentId && mongoose.Types.ObjectId.isValid(req.body.departmentId)) {
+      query.departmentId = new mongoose.Types.ObjectId(req.body.departmentId);
+    }
+    if (req.body.semesterId && mongoose.Types.ObjectId.isValid(req.body.semesterId)) {
+      query.semesterId = new mongoose.Types.ObjectId(req.body.semesterId);
+    }
+    if (req.body.sectionId && mongoose.Types.ObjectId.isValid(req.body.sectionId)) {
+      query.sectionId = new mongoose.Types.ObjectId(req.body.sectionId);
+    }
+
+    // Enforce bounded batch limit (max 200 per invocation)
+    const limit = Math.min(200, Math.max(1, Number(req.body.limit || req.query.limit) || 100));
+    const enrollments = await StudentEnrollment.find(query).limit(limit).lean();
+
+    const evaluations = [];
+    const errors = [];
+
+    // Process in bounded sequential chunks of 5 to protect database connection pool
+    for (const e of enrollments) {
+      try {
+        const evaluated = await evaluateAndSaveStudent(e.studentId, req);
+        evaluations.push(evaluated);
+      } catch (err) {
+        errors.push({ studentId: e.studentId, error: err.message });
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `Evaluated ${evaluations.length} students successfully`,
+      totalTargeted: enrollments.length,
+      evaluatedCount: evaluations.length,
+      errorCount: errors.length,
+      data: evaluations
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/risk/students
+ * Retrieve paginated student risk evaluations with filters.
+ */
+export const getStudentsRiskList = async (req, res, next) => {
+  try {
+    if (req.user.role === 'STUDENT') {
+      throw fail(403, 'Students can only access their own risk assessment via /api/risk/me');
+    }
+
+    const tenantScope = getTenantScope(req);
+    const query = { ...tenantScope };
+
+    // Faculty scoping
+    if (req.user.role === 'FACULTY') {
+      const authorizedSections = await getFacultyAuthorizedSections(req.user.id, req.user.institutionId);
+      query.sectionId = { $in: authorizedSections };
+    }
+
+    // Filters
+    if (req.query.riskLevel && ['LOW', 'MEDIUM', 'HIGH', 'INSUFFICIENT_DATA'].includes(req.query.riskLevel.toUpperCase())) {
+      query.riskLevel = req.query.riskLevel.toUpperCase();
+    }
+    if (req.query.departmentId && mongoose.Types.ObjectId.isValid(req.query.departmentId)) {
+      query.departmentId = new mongoose.Types.ObjectId(req.query.departmentId);
+    }
+    if (req.query.semesterId && mongoose.Types.ObjectId.isValid(req.query.semesterId)) {
+      query.semesterId = new mongoose.Types.ObjectId(req.query.semesterId);
+    }
+    if (req.query.sectionId && mongoose.Types.ObjectId.isValid(req.query.sectionId)) {
+      query.sectionId = new mongoose.Types.ObjectId(req.query.sectionId);
+    }
+
+    // Pagination
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+    const skip = (page - 1) * limit;
+
+    const [records, total] = await Promise.all([
+      StudentRisk.find(query)
+        .populate({ path: 'studentId', select: 'fullName email registrationNumber profilePhoto' })
+        .populate({ path: 'departmentId', select: 'name code' })
+        .populate({ path: 'sectionId', select: 'name code' })
+        .sort({ riskScore: -1, evaluationTimestamp: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      StudentRisk.countDocuments(query)
+    ]);
+
+    const formattedData = records.map(r => formatRiskResponse(r));
+
+    res.status(200).json({
+      success: true,
+      data: formattedData,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit)
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/risk/students/:studentId
+ * Retrieve individual student risk evaluation details.
+ */
+export const getStudentRiskDetails = async (req, res, next) => {
+  try {
+    const studentObjectId = oid(req.params.studentId, 'studentId');
+
+    // Student self-access check
+    if (req.user.role === 'STUDENT' && String(req.user.id) !== String(studentObjectId)) {
+      throw fail(403, 'Unauthorized access: Students can only view their own risk profile');
+    }
+
+    const tenantScope = getTenantScope(req);
+    let riskDoc = await StudentRisk.findOne({
+      studentId: studentObjectId,
+      ...(tenantScope.institutionId ? { institutionId: tenantScope.institutionId } : {})
+    })
+      .populate({ path: 'studentId', select: 'fullName email registrationNumber profilePhoto' })
+      .populate({ path: 'departmentId', select: 'name code' })
+      .populate({ path: 'sectionId', select: 'name code' })
+      .lean();
+
+    // If not found yet, auto-evaluate if student exists
+    if (!riskDoc) {
+      if (req.user.role === 'STUDENT') {
+        const autoEvaluated = await evaluateAndSaveStudent(studentObjectId, {
+          user: { role: 'STUDENT', id: req.user.id, institutionId: req.user.institutionId }
+        });
+        return res.status(200).json({ success: true, data: autoEvaluated });
+      }
+      return res.status(404).json({ success: false, message: 'No risk assessment found for this student. Run evaluate first.' });
+    }
+
+    // Faculty assignment verification
+    if (req.user.role === 'FACULTY') {
+      const authorizedSections = await getFacultyAuthorizedSections(req.user.id, riskDoc.institutionId);
+      if (!authorizedSections.includes(String(riskDoc.sectionId?._id || riskDoc.sectionId))) {
+        throw fail(403, 'Faculty is not authorized to view this student\'s risk profile');
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      data: formatRiskResponse(riskDoc)
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/risk/dashboard
+ * Aggregated risk statistics for institution admin, faculty, or super admin.
+ */
+export const getRiskDashboard = async (req, res, next) => {
+  try {
+    if (req.user.role === 'STUDENT') {
+      throw fail(403, 'Students are not authorized to access aggregated risk dashboards');
+    }
+
+    const tenantScope = getTenantScope(req);
+    const query = { ...tenantScope };
+
+    if (req.user.role === 'FACULTY') {
+      const authorizedSections = await getFacultyAuthorizedSections(req.user.id, req.user.institutionId);
+      query.sectionId = { $in: authorizedSections };
+    }
+
+    if (req.query.departmentId && mongoose.Types.ObjectId.isValid(req.query.departmentId)) {
+      query.departmentId = new mongoose.Types.ObjectId(req.query.departmentId);
+    }
+    if (req.query.semesterId && mongoose.Types.ObjectId.isValid(req.query.semesterId)) {
+      query.semesterId = new mongoose.Types.ObjectId(req.query.semesterId);
+    }
+
+    const [
+      totalEvaluated,
+      highRiskCount,
+      mediumRiskCount,
+      lowRiskCount,
+      insufficientDataCount,
+      overallStats,
+      highRiskStudents
+    ] = await Promise.all([
+      StudentRisk.countDocuments(query),
+      StudentRisk.countDocuments({ ...query, riskLevel: 'HIGH' }),
+      StudentRisk.countDocuments({ ...query, riskLevel: 'MEDIUM' }),
+      StudentRisk.countDocuments({ ...query, riskLevel: 'LOW' }),
+      StudentRisk.countDocuments({ ...query, riskLevel: 'INSUFFICIENT_DATA' }),
+      StudentRisk.aggregate([
+        { $match: query },
+        {
+          $group: {
+            _id: null,
+            averageAttendance: { $avg: '$overallAttendance.percentage' },
+            averageRiskScore: { $avg: '$riskScore' },
+            attendanceShortageCount: {
+              $sum: {
+                $cond: [{ $lt: ['$overallAttendance.percentage', 75] }, 1, 0]
+              }
+            },
+            consecutiveAbsenceCount: {
+              $sum: {
+                $cond: [{ $gte: ['$consecutiveAbsences.currentStreak', 3] }, 1, 0]
+              }
+            },
+            decliningAttendanceCount: {
+              $sum: {
+                $cond: [{ $eq: ['$attendanceTrend.trend', 'DECLINING'] }, 1, 0]
+              }
+            }
+          }
+        }
+      ]),
+      StudentRisk.find({ ...query, riskLevel: 'HIGH' })
+        .populate({ path: 'studentId', select: 'fullName email registrationNumber profilePhoto' })
+        .populate({ path: 'departmentId', select: 'name code' })
+        .sort({ riskScore: -1 })
+        .limit(10)
+        .lean()
+    ]);
+
+    const stats = overallStats[0] || {
+      averageAttendance: 0,
+      averageRiskScore: 0,
+      attendanceShortageCount: 0,
+      consecutiveAbsenceCount: 0,
+      decliningAttendanceCount: 0
+    };
+
+    res.status(200).json({
+      success: true,
+      data: {
+        summary: {
+          totalEvaluated,
+          highRiskCount,
+          mediumRiskCount,
+          lowRiskCount,
+          insufficientDataCount,
+          averageAttendance: Math.round((stats.averageAttendance || 0) * 100) / 100,
+          averageRiskScore: Math.round((stats.averageRiskScore || 0) * 100) / 100
+        },
+        riskLevelBreakdown: {
+          HIGH: highRiskCount,
+          MEDIUM: mediumRiskCount,
+          LOW: lowRiskCount,
+          INSUFFICIENT_DATA: insufficientDataCount
+        },
+        indicators: {
+          attendanceShortageCount: stats.attendanceShortageCount || 0,
+          consecutiveAbsenceCount: stats.consecutiveAbsenceCount || 0,
+          decliningAttendanceCount: stats.decliningAttendanceCount || 0
+        },
+        criticalStudents: highRiskStudents.map(r => formatRiskResponse(r))
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/risk/me
+ * Student retrieves their own risk evaluation.
+ */
+export const getMyRiskAssessment = async (req, res, next) => {
+  try {
+    if (req.user.role !== 'STUDENT') {
+      throw fail(403, 'Only students can access their personal assessment via /api/risk/me');
+    }
+
+    req.params.studentId = req.user.id;
+    return getStudentRiskDetails(req, res, next);
+  } catch (error) {
+    next(error);
+  }
+};

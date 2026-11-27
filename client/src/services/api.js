@@ -8,10 +8,10 @@ const api = axios.create({
   }
 });
 
-// Request interceptor to attach JWT token if present in localStorage
+// Request interceptor to attach JWT token if present in sessionStorage or localStorage
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('edutrust_token');
+    const token = sessionStorage.getItem('edutrust_token') || localStorage.getItem('edutrust_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -26,6 +26,8 @@ api.interceptors.response.use(
   (error) => {
     if (error.response && error.response.status === 401) {
       if (!window.location.pathname.includes('/login')) {
+        sessionStorage.removeItem('edutrust_token');
+        sessionStorage.removeItem('edutrust_user');
         localStorage.removeItem('edutrust_token');
         localStorage.removeItem('edutrust_user');
         window.location.href = '/login?expired=true';

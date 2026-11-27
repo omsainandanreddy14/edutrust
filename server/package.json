@@ -7,7 +7,10 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
+    "seed": "node seed/seed.js",
     "seed:demo": "node seed/seed-demo.js",
+    "seed:risk": "node seed/seed-risk-data.js",
+    "test:risk": "node tests/riskPrediction.test.js",
     "test:security": "node tests/multiTenancy.test.js",
     "test:csv-import": "node tests/csvUserImport.test.js",
     "test:academic": "node tests/academicStructure.test.js",

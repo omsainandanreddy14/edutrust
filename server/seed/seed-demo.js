@@ -25,7 +25,20 @@ if (!password || password.length < 8) throw new Error('DEMO_LOGIN_PASSWORD must 
 const marker = 'edutrust-demo-v1';
 const emails = { SUPER_ADMIN: process.env.DEMO_SUPER_ADMIN_EMAIL || 'demo.superadmin@edutrust.local', INSTITUTION_ADMIN: process.env.DEMO_INSTITUTION_ADMIN_EMAIL || 'demo.admin@edutrust.local', FACULTY: process.env.DEMO_FACULTY_EMAIL || 'demo.faculty@edutrust.local', STUDENT: process.env.DEMO_STUDENT_EMAIL || 'demo.student@edutrust.local' };
 const counts = { created: 0, reused: 0, skipped: 0 };
-const remember = async (Model, query, data) => { const existing = await Model.findOne(query); if (existing) { counts.reused += 1; return existing; } const created = await Model.create(data); counts.created += 1; return created; };
+const remember = async (Model, query, data) => {
+  const existing = await Model.findOne(query);
+  if (existing) {
+    if (Model === User && data.passwordHash) {
+      existing.passwordHash = data.passwordHash;
+      await existing.save();
+    }
+    counts.reused += 1;
+    return existing;
+  }
+  const created = await Model.create(data);
+  counts.created += 1;
+  return created;
+};
 const run = async () => {
   await connectDB(); console.log(`[Demo Seed] Database: ${mongoose.connection.name}`);
   const superAdmin = await remember(User, { email: emails.SUPER_ADMIN }, { fullName: 'EduTrust Demo Super Admin', email: emails.SUPER_ADMIN, passwordHash: password, role: 'SUPER_ADMIN', institutionId: null, status: 'ACTIVE' });
