@@ -152,6 +152,16 @@ export const listResource = (type) => async (req, res, next) => {
     const page = Math.max(Number(req.query.page) || 1, 1);
     const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
     const query = queryFor(req, type);
+
+    // If faculty is listing sections, scope strictly to sections assigned to this faculty member
+    if (type === 'sections' && req.user.role === 'FACULTY') {
+      const assignedSectionIds = await FacultyAssignment.find({
+        institutionId: req.user.institutionId,
+        facultyId: req.user.id,
+        status: 'ACTIVE'
+      }).distinct('sectionId');
+      query._id = { $in: assignedSectionIds };
+    }
     const populateByType = {
       programs: ['departmentId'],
       semesters: ['programId', 'academicYearId'],

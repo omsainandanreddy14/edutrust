@@ -68,6 +68,9 @@ export const AcademicManagement = ({ resource }) => {
   };
   useEffect(() => { fetchRows(); }, [search, resource]);
   const loadOptions = async () => {
+    // Only administrators can create or edit academic structures; faculty and students are read-only
+    if (!isAdmin) return;
+
     try {
         setOptionsLoading(true);
         const requests = [
@@ -95,10 +98,12 @@ export const AcademicManagement = ({ resource }) => {
     finally { setOptionsLoading(false); }
   };
   useEffect(() => {
-    loadOptions();
-    window.addEventListener('focus', loadOptions);
-    return () => window.removeEventListener('focus', loadOptions);
-  }, [resource, form.departmentId, form.programId, form.academicYearId, form.semesterId]);
+    if (isAdmin) {
+      loadOptions();
+      window.addEventListener('focus', loadOptions);
+      return () => window.removeEventListener('focus', loadOptions);
+    }
+  }, [isAdmin, resource, form.departmentId, form.programId, form.academicYearId, form.semesterId]);
 
   const submit = async (event) => {
     event.preventDefault();

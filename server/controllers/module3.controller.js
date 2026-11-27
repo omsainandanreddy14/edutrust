@@ -10,6 +10,7 @@ import { AuditLog } from '../models/AuditLog.js';
 import { logAudit } from '../utils/auditLogger.js';
 import { captureAcademicRecordRevision } from '../services/academicRecordIntegrity.js';
 import { createOrGetAnchor } from '../services/academicRecordAnchoring.js';
+import { recalculateBatchStudents, recalculateStudentRiskAndWarnings } from '../services/riskRecalculation.service.js';
 
 const models = { sessions: AttendanceSession, records: AttendanceRecord, assessments: Assessment, results: AssessmentResult, participation: Participation };
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -179,7 +180,18 @@ async function queryFor(req, type) {
     const assessmentIds = await Assessment.find(assessmentQuery).distinct('_id');
     q.assessmentId = { $in: assessmentIds };
   }
-  if (type === 'sessions' && req.user.role === 'FACULTY') q.facultyAssignmentId = req.query.facultyAssignmentId;
+  if (type === 'sessions' && req.user.role === 'FACULTY') {
+    if (req.query.facultyAssignmentId) {
+      q.facultyAssignmentId = req.query.facultyAssignmentId;
+    } else {
+      const assignments = await FacultyAssignment.find({
+        ...tenantQuery(req),
+        facultyId: req.user.id,
+        status: 'ACTIVE'
+      }).distinct('_id');
+      q.facultyAssignmentId = { $in: assignments };
+    }
+  }
   return Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined));
 }
 const respond = (res, data, pagination) => res.json({ success: true, data, ...(pagination ? { pagination } : {}) });
@@ -319,6 +331,16 @@ export const list = type => async (req, res, next) => {
   try {
     const { page, limit } = paging(req); const query = await queryFor(req, type);
     let dataQuery = models[type].find(query).sort({ date: -1, assessmentDate: -1, createdAt: -1 }).skip((page - 1) * limit).limit(limit);
+    if (type === 'sessions') {
+      dataQuery = dataQuery.populate({
+        path: 'facultyAssignmentId',
+        select: 'subjectName subjectCode sectionId programId academicYearId semesterId',
+        populate: [
+          { path: 'sectionId', select: 'name code' },
+          { path: 'semesterId', select: 'name semesterNumber' }
+        ]
+      });
+    }
     if (type === 'assessments') dataQuery = dataQuery.populate({ path: 'facultyAssignmentId', select: 'subjectName subjectCode sectionId programId academicYearId semesterId' });
     if (type === 'results') dataQuery = dataQuery
       .populate({
@@ -588,6 +610,18 @@ export const saveAttendanceRecords = async (req, res, next) => {
       await AttendanceRecord.updateOne({ _id: doc._id }, { $set: { integrityRevision: evidence.revision } }, { timestamps: false });
     }
     await logAudit({ req, institutionId: a.institutionId, action: 'SAVE_ATTENDANCE_RECORDS', entityType: 'AttendanceSession', entityId: session._id, metadata: { count: docs.length } });
+    try {
+      const studentIds = Array.from(new Set(eligible.map(e => e.studentId?.toString()).filter(Boolean)));
+      if (studentIds.length > 0) {
+        recalculateBatchStudents({
+          institutionId: a.institutionId,
+          studentIds,
+          semesterId: a.semesterId
+        }).catch(err => console.error('[Auto-Recalculation Error on Attendance Save]:', err.message));
+      }
+    } catch (recalcErr) {
+      console.error('[Recalculation Trigger Error]:', recalcErr.message);
+    }
     res.status(201).json({ success: true, data: docs });
   } catch (e) {
     if (e?.code === 11000) e = fail(409, 'Attendance record already exists');
@@ -790,6 +824,20 @@ export const update = type => async (req, res, next) => {
         current: { facultyAssignmentId: doc.facultyAssignmentId, enrollmentId: doc.enrollmentId, date: doc.date, activityType: doc.activityType, description: doc.description, score: doc.score, note: doc.note }
       } : {}
     });
+    if (type === 'results' && req.body.marks !== undefined) {
+      try {
+        const enroll = await StudentEnrollment.findById(doc.enrollmentId).select('studentId semesterId institutionId').lean();
+        if (enroll?.studentId) {
+          recalculateStudentRiskAndWarnings({
+            institutionId: enroll.institutionId,
+            studentId: enroll.studentId,
+            semesterId: enroll.semesterId
+          }).catch(err => console.error('[Auto-Recalculation Error on Result Update]:', err.message));
+        }
+      } catch (recalcErr) {
+        console.error('[Recalculation Trigger Error on Result Update]:', recalcErr.message);
+      }
+    }
     if (type === 'participation') {
       const responseDoc = await Participation.findById(doc._id).populate({ path: 'createdBy', select: 'fullName' }).lean();
       return respond(res, responseDoc);
@@ -823,6 +871,23 @@ export const publish = async (req, res, next) => {
       }
     }
     await logAudit({ req, institutionId: doc.institutionId, action: `ASSESSMENT_${doc.status}`, entityType: 'ASSESSMENT', entityId: doc._id, metadata: { publishedBy: req.user.id, publishedAt: doc.publishedAt } });
+    if (doc.status === 'PUBLISHED') {
+      try {
+        const enrollments = await AssessmentResult.find({ institutionId: doc.institutionId, assessmentId: doc._id }).distinct('enrollmentId');
+        if (enrollments.length > 0) {
+          const studentEnrollments = await StudentEnrollment.find({ _id: { $in: enrollments } }).select('studentId semesterId').lean();
+          const studentIds = Array.from(new Set(studentEnrollments.map(e => e.studentId?.toString()).filter(Boolean)));
+          if (studentIds.length > 0) {
+            recalculateBatchStudents({
+              institutionId: doc.institutionId,
+              studentIds
+            }).catch(err => console.error('[Auto-Recalculation Error on Assessment Publish]:', err.message));
+          }
+        }
+      } catch (recalcErr) {
+        console.error('[Recalculation Trigger Error on Assessment Publish]:', recalcErr.message);
+      }
+    }
     respond(res, doc);
   } catch (e) { next(e); }
 };

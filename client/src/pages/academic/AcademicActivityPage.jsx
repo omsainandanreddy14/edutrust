@@ -186,13 +186,39 @@ export const AttendanceWorkspace = ({ user }) => {
         <Button onClick={openCreate} disabled={loading || assignments.length === 0}><Plus className="h-4 w-4" /> Create Session</Button>
       </div>
       {loading ? <LoadingSpinner label="Loading attendance assignments..." /> : error ? <EmptyState title="Could not load attendance" description={error} action={<Button variant="outline" onClick={load}>Try again</Button>} /> : assignments.length === 0 ? <EmptyState title="No authorized sections" description="No active faculty assignment with enrolled students is available for attendance." /> : (
-        <Card title="Attendance sessions" subtitle={`${sessions.length} session${sessions.length === 1 ? '' : 's'} in your authorized scope`}>
+        <Card title="Attendance sessions" subtitle={`${sessions.length} session${sessions.length === 1 ? '' : 's'} loaded in your authorized scope`}>
           {sessions.length === 0 ? <EmptyState title="No attendance sessions yet" description="Create a session to record attendance for an assigned section." action={<Button onClick={openCreate}><Plus className="h-4 w-4" /> Create Session</Button>} /> : (
             <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-xs">
-              <thead><tr className="border-b border-slate-800 text-slate-500"><th className="px-3 py-3">Date</th><th className="px-3 py-3">Section / Subject</th><th className="px-3 py-3">Type</th><th className="px-3 py-3">Status</th></tr></thead>
+              <thead><tr className="border-b border-slate-800 text-slate-500"><th className="px-3 py-3">Date</th><th className="px-3 py-3">Subject / Section</th><th className="px-3 py-3">Type</th><th className="px-3 py-3">Status</th></tr></thead>
               <tbody>{sessions.map((session) => {
-                const assignment = assignments.find((item) => item.assignment._id === session.facultyAssignmentId);
-                return <tr key={session._id} className="border-b border-slate-800/60 text-slate-300"><td className="px-3 py-3">{new Date(session.date).toLocaleDateString()}</td><td className="px-3 py-3">{assignment?.assignment.subjectName || 'Authorized assignment'}<div className="text-slate-500">{assignment?.assignment.subjectCode || ''}</div></td><td className="px-3 py-3">{session.type}</td><td className="px-3 py-3">{session.status}</td></tr>;
+                const fa = session.facultyAssignmentId;
+                const assignment = typeof fa === 'object' && fa !== null ? fa : assignments.find((item) => item.assignment._id === (fa || session.facultyAssignmentId))?.assignment;
+                const subjectName = assignment?.subjectName || assignment?.name || 'Subject Session';
+                const subjectCode = assignment?.subjectCode || assignment?.code || '';
+                const sectionName = assignment?.sectionId?.name || assignment?.sectionId?.code || '';
+
+                return (
+                  <tr key={session._id} className="border-b border-slate-800/60 text-slate-300">
+                    <td className="px-3 py-3 whitespace-nowrap">{new Date(session.date).toLocaleDateString()}</td>
+                    <td className="px-3 py-3">
+                      <div className="font-medium text-slate-100">{subjectName}</div>
+                      <div className="text-slate-400 font-mono text-[11px]">
+                        {subjectCode ? `${subjectCode} ` : ''}
+                        {sectionName ? `· Section ${sectionName}` : ''}
+                      </div>
+                    </td>
+                    <td className="px-3 py-3">
+                      <span className="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-mono uppercase text-slate-300">
+                        {session.type || 'REGULAR'}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${session.status === 'COMPLETED' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/10 text-amber-400 border border-amber-500/30'}`}>
+                        {session.status || 'ACTIVE'}
+                      </span>
+                    </td>
+                  </tr>
+                );
               })}</tbody>
             </table></div>
           )}

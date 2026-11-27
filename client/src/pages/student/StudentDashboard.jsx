@@ -14,7 +14,7 @@ import { Recommendations } from '../../components/earlyWarning/Recommendations';
 import { WarningHistory } from '../../components/earlyWarning/WarningHistory';
 
 export const StudentDashboard = () => {
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const [allocation, setAllocation] = useState({ enrollments: [], assignments: [] });
   const [warnings, setWarnings] = useState([]);
   const [recommendations, setRecommendations] = useState([]);
@@ -22,6 +22,15 @@ export const StudentDashboard = () => {
   const [warningsLoading, setWarningsLoading] = useState(true);
 
   useEffect(() => {
+    // Populate full user metadata if not already present
+    if (user && (!user.institutionId?.name || !user.departmentId?.name)) {
+      api.get('/auth/me').then((res) => {
+        if (res.data?.success && res.data?.data) {
+          updateUser(res.data.data);
+        }
+      }).catch(() => {});
+    }
+
     api.get('/allocation/mine')
       .then((response) => setAllocation(response.data.data || { enrollments: [], assignments: [] }))
       .catch(() => {});

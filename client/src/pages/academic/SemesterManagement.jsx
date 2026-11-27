@@ -42,6 +42,9 @@ export const SemesterManagement = () => {
 
   // Modal & Form State
   const [modalOpen, setModalOpen] = useState(false);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editingSemester, setEditingSemester] = useState(null);
+  const [editForm, setEditForm] = useState({ startDate: '', endDate: '' });
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState(null);
   const [form, setForm] = useState({
@@ -185,9 +188,40 @@ export const SemesterManagement = () => {
   }, [semesters]);
 
   const formatDate = (val) => {
-    if (!val) return '-';
+    if (!val) return null;
     const d = new Date(val);
-    return Number.isNaN(d.getTime()) ? '-' : d.toLocaleDateString();
+    return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString();
+  };
+
+  const openEditDates = (sem) => {
+    setEditingSemester(sem);
+    setEditForm({
+      startDate: sem.startDate ? new Date(sem.startDate).toISOString().slice(0, 10) : '',
+      endDate: sem.endDate ? new Date(sem.endDate).toISOString().slice(0, 10) : ''
+    });
+    setEditModalOpen(true);
+  };
+
+  const handleUpdateDates = async (e) => {
+    e.preventDefault();
+    if (editForm.startDate && editForm.endDate && editForm.startDate >= editForm.endDate) {
+      setToast({ type: 'error', message: 'End date must be strictly after start date' });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await api.put(`/semesters/${editingSemester._id}`, {
+        startDate: editForm.startDate || null,
+        endDate: editForm.endDate || null
+      });
+      setToast({ type: 'success', message: 'Semester dates configured successfully' });
+      setEditModalOpen(false);
+      await fetchSemesters();
+    } catch (err) {
+      setToast({ type: 'error', message: err.response?.data?.message || 'Failed to update semester dates' });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -321,18 +355,18 @@ export const SemesterManagement = () => {
                     key={sem._id}
                     className="hover:bg-slate-800/30 transition-colors text-slate-300"
                   >
-                    <td className="px-5 py-4 font-semibold text-slate-100">
+                    <td className="px-5 py-4 font-semibold text-slate-100 whitespace-nowrap">
                       <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-brand-400" />
-                        <span>{sem.name}</span>
+                        <span className="w-2 h-2 rounded-full bg-brand-400 shrink-0" />
+                        <span className="truncate max-w-[180px]">{sem.name}</span>
                       </div>
                     </td>
-                    <td className="px-5 py-4">
+                    <td className="px-5 py-4 whitespace-nowrap">
                       <span className="px-2 py-0.5 rounded bg-slate-800 text-xs font-mono text-slate-300">
                         Sem {sem.semesterNumber}
                       </span>
                     </td>
-                    <td className="px-5 py-4">
+                    <td className="px-5 py-4 whitespace-nowrap">
                       <div>
                         <span className="text-slate-200 font-medium">{programName}</span>
                         {programCode && (
@@ -342,11 +376,15 @@ export const SemesterManagement = () => {
                         )}
                       </div>
                     </td>
-                    <td className="px-5 py-4">
+                    <td className="px-5 py-4 whitespace-nowrap">
                       <span className="text-slate-300">{yearName}</span>
                     </td>
                     <td className="px-5 py-4 text-xs text-slate-400 whitespace-nowrap">
-                      {formatDate(sem.startDate)} &rarr; {formatDate(sem.endDate)}
+                      {formatDate(sem.startDate) && formatDate(sem.endDate) ? (
+                        <span>{formatDate(sem.startDate)} &rarr; {formatDate(sem.endDate)}</span>
+                      ) : (
+                        <span className="text-slate-500 italic">Not configured</span>
+                      )}
                     </td>
                     <td className="px-5 py-4">
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-950/60 border border-blue-800/40 text-blue-300 font-medium text-xs">
@@ -365,6 +403,15 @@ export const SemesterManagement = () => {
                     </td>
                     <td className="px-5 py-4 text-right">
                       <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditDates(sem)}
+                          className="text-xs text-brand-400 hover:text-brand-300 px-2 py-1 rounded hover:bg-slate-800 flex items-center gap-1"
+                          title="Configure start and end dates"
+                        >
+                          <CalendarDays className="w-3.5 h-3.5" />
+                          Dates
+                        </button>
                         <Button
                           variant="secondary"
                           size="sm"
@@ -389,6 +436,46 @@ export const SemesterManagement = () => {
           </table>
         </Card>
       )}
+
+      {/* Edit Dates Modal */}
+      <Modal
+        isOpen={editModalOpen}
+        onClose={() => !submitting && setEditModalOpen(false)}
+        title={`Configure Dates: ${editingSemester?.name || 'Semester'}`}
+      >
+        <form onSubmit={handleUpdateDates} className="space-y-4">
+          <p className="text-xs text-slate-400">
+            Set the official academic calendar start and end dates for this semester.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Input
+              label="Start Date"
+              type="date"
+              value={editForm.startDate}
+              onChange={(e) => setEditForm({ ...editForm, startDate: e.target.value })}
+            />
+            <Input
+              label="End Date"
+              type="date"
+              value={editForm.endDate}
+              onChange={(e) => setEditForm({ ...editForm, endDate: e.target.value })}
+            />
+          </div>
+          <div className="flex justify-end gap-3 border-t border-slate-800 pt-4">
+            <Button
+              variant="secondary"
+              type="button"
+              disabled={submitting}
+              onClick={() => setEditModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button variant="primary" type="submit" disabled={submitting}>
+              {submitting ? 'Saving...' : 'Save Dates'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Add Semester Modal */}
       <Modal
