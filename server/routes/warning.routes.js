@@ -7,7 +7,8 @@ import {
   getWarningSummary,
   getWarningById,
   acknowledgeWarning,
-  markWarningAsRead
+  markWarningAsRead,
+  markAllWarningsAsRead
 } from '../controllers/warning.controller.js';
 
 const router = express.Router();
@@ -20,6 +21,7 @@ const staffRoles = requireRole('SUPER_ADMIN', 'INSTITUTION_ADMIN', 'FACULTY');
 router.get('/me', requireRole('STUDENT'), getMyWarnings);
 router.get('/summary', staffRoles, getWarningSummary);
 router.get('/', staffRoles, getWarnings);
+router.patch('/read-all', requireRole('STUDENT'), markAllWarningsAsRead);
 
 // Parameterized routes
 router.get('/:id', getWarningById);

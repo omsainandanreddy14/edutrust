@@ -73,19 +73,31 @@ export const AttendanceTrend = ({
               Weekly Attendance Timeline
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2">
-              {weeklyHistory.map((w, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-lg bg-slate-800/60 border border-slate-700/60 p-2 text-center"
-                >
-                  <span className="text-[10px] text-slate-400 block">W{w.week || idx + 1}</span>
-                  <span className={`text-xs font-bold font-mono ${
-                    w.percentage >= 75 ? 'text-emerald-400' : 'text-rose-400'
-                  }`}>
-                    {w.percentage !== null && w.percentage !== undefined ? `${w.percentage}%` : '—'}
-                  </span>
-                </div>
-              ))}
+              {weeklyHistory.map((w, idx) => {
+                const isUnavailable = w.percentage === null || w.percentage === undefined || w.totalClasses === 0;
+                return (
+                  <div
+                    key={idx}
+                    className="rounded-lg bg-slate-800/60 border border-slate-700/60 p-2 text-center flex flex-col justify-between"
+                  >
+                    <span className="text-[10px] text-slate-300 font-semibold block">W{w.week || idx + 1}</span>
+                    {w.dateRange && (
+                      <span className="text-[9px] text-slate-400 block truncate my-0.5" title={w.dateRange}>
+                        {w.dateRange}
+                      </span>
+                    )}
+                    <span className={`text-xs font-bold font-mono mt-1 ${
+                      isUnavailable
+                        ? 'text-slate-400'
+                        : w.percentage >= 75
+                        ? 'text-emerald-400'
+                        : 'text-rose-400'
+                    }`}>
+                      {isUnavailable ? 'Unavailable' : `${w.percentage.toFixed(1)}%`}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         ) : (

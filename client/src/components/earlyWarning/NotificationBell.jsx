@@ -36,11 +36,24 @@ export const NotificationBell = () => {
     return () => clearInterval(interval);
   }, [user]);
 
+  const handleMarkAllAsRead = async () => {
+    if (user.role === 'STUDENT') {
+      try {
+        await api.patch('/warnings/read-all');
+        setUnreadCount(0);
+        setWarnings(prev => prev.map(w => ({ ...w, isRead: true })));
+      } catch (e) {
+        console.error('Failed to mark all as read:', e);
+      }
+    }
+  };
+
   const handleOpenWarning = async (warning) => {
     if (user.role === 'STUDENT' && !warning.isRead) {
       try {
         await api.patch(`/warnings/${warning._id}/read`);
         setUnreadCount((prev) => Math.max(0, prev - 1));
+        setWarnings(prev => prev.map(w => w._id === warning._id ? { ...w, isRead: true } : w));
       } catch (e) {}
     }
     setOpen(false);
@@ -74,9 +87,20 @@ export const NotificationBell = () => {
             <span className="font-bold text-slate-200">
               {user.role === 'STUDENT' ? 'Academic Warnings' : 'Early Warning Alerts'}
             </span>
-            <span className="text-[10px] text-slate-400">
-              {unreadCount > 0 ? `${unreadCount} unread` : 'Up to date'}
-            </span>
+            <div className="flex items-center gap-2">
+              {user.role === 'STUDENT' && unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleMarkAllAsRead}
+                  className="text-[10px] text-brand-400 hover:text-brand-300 font-medium transition"
+                >
+                  Mark all read
+                </button>
+              )}
+              <span className="text-[10px] text-slate-400">
+                {unreadCount > 0 ? `${unreadCount} unread` : 'Up to date'}
+              </span>
+            </div>
           </div>
 
           <div className="max-h-72 overflow-y-auto py-1 space-y-1">

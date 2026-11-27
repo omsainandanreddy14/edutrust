@@ -12,15 +12,35 @@ export const generateRecommendations = ({
 }) => {
   const recommendations = [];
 
-  const overallAtt = attendance.overallPercentage ?? 100;
+  // Extract overall attendance percentage safely without assuming 100% fallback
+  let overallAtt = null;
+  if (typeof attendance.overallPercentage === 'number') {
+    overallAtt = attendance.overallPercentage;
+  } else if (typeof attendance.overallPercentage?.percentage === 'number') {
+    overallAtt = attendance.overallPercentage.percentage;
+  } else if (typeof attendance.percentage === 'number') {
+    overallAtt = attendance.percentage;
+  }
+
   const lowestSubject = attendance.subjectBreakdown?.find(s => s.percentage < 75);
-  const consecutiveAbsences = attendance.consecutiveAbsences ?? 0;
-  const trend = attendance.trend || 'STABLE';
+  const consecutiveAbsences = typeof attendance.consecutiveAbsences === 'number'
+    ? attendance.consecutiveAbsences
+    : (attendance.consecutiveAbsences?.currentStreak ?? 0);
+  const trend = typeof attendance.trend === 'string'
+    ? attendance.trend
+    : (attendance.trend?.trend || 'STABLE');
   const recovery = attendance.recoveryCalculation || {};
-  const avgMarks = academic.normalizedAverage ?? 100;
+
+  let avgMarks = null;
+  if (typeof academic.normalizedAverage === 'number') {
+    avgMarks = academic.normalizedAverage;
+  } else if (typeof academic.averageMarks === 'number') {
+    avgMarks = academic.averageMarks;
+  }
 
   // 1. Overall attendance shortage recommendation
-  if (overallAtt < 75 || warningTypes.includes('OVERALL_ATTENDANCE_SHORTAGE')) {
+  const hasOverallShortage = (overallAtt !== null && overallAtt < 75) || warningTypes.includes('OVERALL_ATTENDANCE_SHORTAGE');
+  if (hasOverallShortage) {
     if (recovery.isAchievable && recovery.classesRequired > 0) {
       recommendations.push({
         type: 'ATTENDANCE_RECOVERY',
@@ -28,12 +48,19 @@ export const generateRecommendations = ({
         priority: 'HIGH',
         text: `Attend the next ${recovery.classesRequired} consecutive classes to raise your overall attendance to the required 75%.`
       });
-    } else {
+    } else if (overallAtt !== null) {
       recommendations.push({
         type: 'ATTENDANCE_REGULARITY',
         category: 'ATTENDANCE',
         priority: 'HIGH',
         text: `Prioritize attending all remaining classes without absence to improve your ${overallAtt.toFixed(1)}% cumulative attendance.`
+      });
+    } else {
+      recommendations.push({
+        type: 'ATTENDANCE_REGULARITY',
+        category: 'ATTENDANCE',
+        priority: 'HIGH',
+        text: 'Prioritize attending all remaining classes without absence to raise your cumulative attendance above the required 75% threshold.'
       });
     }
   }

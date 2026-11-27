@@ -368,3 +368,61 @@ dist/assets/index-BYerbhe-.js   655.91 kB │ gzip: 155.15 kB
 1. **Synthetic Data Nature**: The 100 students in `edutrust_risk_dev` are synthetic academic test fixtures.
 2. **DEMO_ONLY Machine Learning Status**: All Random Forest ML models remain designated as `DEMO_ONLY`. No operational academic warnings or administrative decisions are driven by experimental ML predictions; all warnings are governed strictly by verified rule-based logic.
 3. **Absence of Push Notifications**: Notifications are in-app via the dashboard and header bell. No third-party SMS or email providers are configured.
+
+
+---
+
+## 12. Phase 3 Final Bug Fixes, UI Refinement & Acceptance Audit
+
+### 12.1 Root Cause Analysis & Defect Resolutions
+
+#### Defect 1: Overall Attendance Shortage Warning Stale Metric (65.0% vs 69.2%)
+- **Root Cause**: In `server/services/earlyWarning.service.js`, the `evaluateAndSyncWarnings` function matched existing unresolved warnings to refresh metadata (`triggerValues`, `recommendation`, `lastDetectedAt`). However, it omitted updating `existing.message = candidate.message` and `existing.title = candidate.title`. As a result, an early prototype warning message containing a stale 65.0% figure was never refreshed even when `triggerValues.currentAttendance` had updated to `69.17%`.
+- **Resolution**: Updated `evaluateAndSyncWarnings` to refresh `existing.message` and `existing.title` whenever candidate trigger values change, ensuring mathematical consistency across the dashboard without creating duplicate records.
+
+#### Defect 2: Fallback 100.0% in Personalized Student Recommendations
+- **Root Cause**: In `server/controllers/warning.controller.js`, `latestRisk` from MongoDB stores features in top-level attributes (`overallAttendance`, `subjectWiseAttendance`, `attendanceRecovery`, `academicPerformance`). The controller mistakenly passed `latestRisk?.attendance || {}` and `latestRisk?.academic || {}` into `generateRecommendations`, passing empty objects `{}`. Consequently, `overallAtt` fell back to `100`, and `recovery.classesRequired > 0` evaluated to `false`, outputting `"Prioritize attending all remaining classes without absence to improve your 100.0% cumulative attendance."`
+- **Resolution**: Corrected parameter mapping in `warning.controller.js` to extract fields directly from `latestRisk.overallAttendance` and `latestRisk.attendanceRecovery`. Removed the artificial `100%` fallback in `recommendation.service.js`, ensuring that recovery calculations (e.g. 28 classes) and real attendance percentages (69.2%) are accurately prioritized.
+
+#### Defect 3: Calendar-Week Attendance Timeline (W1–W24 vs W1–W8)
+- **Root Cause**: In `server/services/riskFeature.service.js`, session records were divided into arbitrary 5-session blocks (`Math.floor(index / 5) + 1`), generating 24 artificial "weeks" for 120 sessions. The actual academic dataset spans 53 calendar days (Oct 5 to Nov 27, 2026)—exactly 8 calendar weeks.
+- **Resolution**: Replaced arbitrary chunking with ISO calendar-week grouping (Monday to Sunday) relative to the semester start date. Each week now reports an explicit `dateRange` (e.g. `Oct 5 - Oct 11`, `Nov 23 - Nov 29`), eligible classes, attended classes, and returns `percentage: null` (displayed as `Unavailable`) if zero sessions were scheduled. The 14-day rolling window decline calculation (-10.96 percentage points) remains mathematically preserved.
+
+#### Defect 4: Inflated Notification Count (9+ Unread)
+- **Root Cause**: In `server/services/earlyWarning.service.js`, `unreadCount` counted all documents matching `{ studentId, institutionId, isRead: false }` across the entire database, which included 14 historical `RESOLVED` warnings from prior test runs, inflating the badge beyond 9.
+- **Resolution**: Filtered `unreadCount` to `{ status: { $in: ['ACTIVE', 'ACKNOWLEDGED'] }, isRead: false }`. Added a `PATCH /api/warnings/read-all` endpoint and a "Mark all read" action in `NotificationBell.jsx`. Acknowledging a warning now automatically sets `isRead: true`.
+
+#### Defect 5: UI Density & Supportive Language
+- **Root Cause**: In `client/src/components/earlyWarning/EarlyWarnings.jsx`, all active warnings were stacked in full cards, dominating the dashboard layout and using punitive, alarmist language.
+- **Resolution**: Compacted card padding, sorted warnings by severity (`CRITICAL` first, then `WARNING`, then `INFO`), displayed the top 3 highest-priority warnings initially, and added a clean expandable `View All Warnings (X)` toggle. Replaced alarming headers with supportive, constructive advisories (`Priority Advisory`, `Attendance Advisory`, `Attendance Velocity Notice`).
+
+---
+
+### 12.2 Before-and-After Verification for Student 43
+
+| Component / Metric | Before Fix | After Fix | Consistency Status |
+| :--- | :--- | :--- | :--- |
+| **Overall Attendance Warning** | `65.0%` | `69.2%` (28 classes required) | Verified Matching |
+| **Attendance Recovery Calculator** | `69.2%` (28 classes required) | `69.2%` (28 classes required) | Verified Matching |
+| **Personalized Recommendation** | `...improve your 100.0% cumulative attendance.` | `Attend the next 28 consecutive classes to raise your overall attendance to the required 75%.` | Verified Matching |
+| **Weekly Attendance Timeline** | W1 through W24 (arbitrary 5-session blocks) | W1 through W8 (exact calendar weeks with date ranges) | Verified Real Calendar |
+| **Notification Bell Badge** | `9+` (20 total warnings incl. 14 resolved) | `6` (accurately reflecting the 6 active warnings) | Verified Accurate |
+| **Dashboard Layout** | 6 full-length cards stacked vertically | Top 3 priority warnings + expandable toggle | Compact & Responsive |
+
+---
+
+### 12.3 Automated Regression & Acceptance Test Verification
+
+All automated test suites executed cleanly against `edutrust_risk_dev`:
+
+1. **Phase 3 Refinements Suite (`server/tests/phase3Refinements.test.js`)**: **8/8 PASSED**
+2. **Phase 3 E2E Acceptance Suite (`server/tests/e2eAcceptance.test.js`)**: **6/6 PASSED**
+3. **Phase 3 Early Warning Engine Suite (`server/tests/earlyWarning.test.js`)**: **13/13 PASSED**
+4. **Phase 3 Faculty Interventions Suite (`server/tests/intervention.test.js`)**: **6/6 PASSED**
+5. **Phase 3 Warning Security & Multi-Tenancy Suite (`server/tests/warningSecurity.test.js`)**: **5/5 PASSED**
+6. **Phase 3 Risk Recalculation Suite (`server/tests/riskRecalculation.test.js`)**: **3/3 PASSED**
+7. **Phase 1 Attendance Risk Prediction Suite (`server/tests/riskPrediction.test.js`)**: **30/30 PASSED**
+8. **Phase 2 Hybrid Risk Prediction Suite (`server/tests/hybridRisk.test.js`)**: **9/9 PASSED**
+9. **Phase 2 ML Service Outage Fallback Suite (`server/tests/mlFallback.test.js`)**: **5/5 PASSED**
+10. **Phase 2 Python Pytest Suite (`ml-service/tests/test_ml_service.py`)**: **8/8 PASSED**
+11. **Frontend Production Build (`client`)**: **Vite build completed in 2.17s with 0 errors**

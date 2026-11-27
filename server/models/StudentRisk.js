@@ -21,8 +21,10 @@ const subjectPerformanceSchema = new mongoose.Schema({
 
 const weeklyAttendanceSchema = new mongoose.Schema({
   week: { type: Number, required: true },
-  percentage: { type: Number, min: 0, max: 100, required: true },
-  totalClasses: { type: Number, min: 0, required: true }
+  dateRange: { type: String, default: '' },
+  percentage: { type: Number, min: 0, max: 100, default: null },
+  totalClasses: { type: Number, min: 0, required: true },
+  attendedClasses: { type: Number, min: 0, default: 0 }
 }, { _id: false });
 
 const triggeredRuleSchema = new mongoose.Schema({

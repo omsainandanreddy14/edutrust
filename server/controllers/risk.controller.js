@@ -163,20 +163,22 @@ const evaluateAndSaveStudent = async (studentId, req) => {
       studentId: studentObjectId,
       semesterId: enrollment.semesterId,
       attendance: {
-        overallPercentage: features.overallAttendance,
-        attendedSessions: features.attendedSessions,
-        totalSessions: features.totalSessions,
-        consecutiveAbsences: features.consecutiveAbsences,
-        trend: features.attendanceTrend,
-        declinePercentagePoints: features.declinePercentagePoints,
+        overallPercentage: features.overallAttendance?.percentage ?? features.overallAttendance,
+        attendedSessions: features.overallAttendance?.attendedClasses ?? features.attendedSessions,
+        totalSessions: features.overallAttendance?.totalClasses ?? features.totalSessions,
+        consecutiveAbsences: features.consecutiveAbsences?.currentStreak ?? features.consecutiveAbsences,
+        trend: features.attendanceTrend?.trend ?? features.attendanceTrend,
+        declinePercentagePoints: features.attendanceTrend?.declinePercentagePoints ?? features.declinePercentagePoints,
+        recent14dPercentage: features.attendanceTrend?.recentPercentage,
+        prior14dPercentage: features.attendanceTrend?.previousPercentage,
         subjectBreakdown: features.subjectWiseAttendance,
         recoveryCalculation: evaluation.attendanceRecovery,
-        isDataSufficient: features.dataCompleteness?.isAttendanceSufficient
+        isDataSufficient: features.dataCompleteness?.status !== 'INSUFFICIENT' && (features.overallAttendance?.totalClasses ?? 0) >= 3
       },
       academic: {
-        normalizedAverage: features.academicPerformance?.normalizedAverage,
-        declinePoints: features.academicPerformance?.declinePoints,
-        subjectPerformance: features.academicPerformance?.subjectBreakdown
+        normalizedAverage: features.academicPerformance?.averageMarks ?? features.academicPerformance?.normalizedAverage,
+        declinePoints: features.academicPerformance?.academicDeclinePoints ?? features.academicPerformance?.declinePoints,
+        subjectPerformance: features.academicPerformance?.subjectWise ?? features.academicPerformance?.subjectBreakdown
       },
       risk: {
         score: evaluation.riskScore,

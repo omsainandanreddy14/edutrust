@@ -153,8 +153,7 @@ export const extractStudentRiskFeatures = async ({
   const hasRepeatedAbsences = maxStreak >= 3;
 
   // --- ATTENDANCE TREND ANALYSIS ---
-  // Group into weekly percentages and 14-day comparison windows
-  const weeklyMap = new Map();
+  // Group into calendar weekly percentages and 14-day rolling comparison windows
   const now = cutoffTime
     ? new Date(cutoffDate)
     : (validRecords.length > 0
@@ -168,30 +167,60 @@ export const extractStudentRiskFeatures = async ({
   const recentSessions = [];
   const previousSessions = [];
 
-  validRecords.forEach((record, index) => {
-    const sDate = new Date(record.sessionId.date);
-    const weekNum = Math.floor(index / 5) + 1; // logical relative week blocks
+  // Group attendance records by actual calendar weeks (Monday through Sunday)
+  const weeklyMap = new Map();
+  if (validRecords.length > 0) {
+    const earliestDate = new Date(validRecords[0].sessionId.date);
+    const dayOfWeek = earliestDate.getUTCDay();
+    const diffToMonday = (dayOfWeek === 0 ? -6 : 1) - dayOfWeek;
+    const semesterMonday = new Date(earliestDate);
+    semesterMonday.setUTCDate(earliestDate.getUTCDate() + diffToMonday);
+    semesterMonday.setUTCHours(0, 0, 0, 0);
 
-    if (!weeklyMap.has(weekNum)) {
-      weeklyMap.set(weekNum, { total: 0, attended: 0 });
-    }
-    const w = weeklyMap.get(weekNum);
-    w.total += 1;
-    if (['PRESENT', 'LATE'].includes(record.status)) {
-      w.attended += 1;
+    const latestDate = new Date(validRecords[validRecords.length - 1].sessionId.date);
+    const totalWeeks = Math.max(1, Math.floor((latestDate.getTime() - semesterMonday.getTime()) / (7 * MS_PER_DAY)) + 1);
+
+    const formatDate = (dt) => dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    for (let w = 1; w <= totalWeeks; w++) {
+      const wStart = new Date(semesterMonday);
+      wStart.setUTCDate(semesterMonday.getUTCDate() + (w - 1) * 7);
+      const wEnd = new Date(wStart);
+      wEnd.setUTCDate(wStart.getUTCDate() + 6);
+      weeklyMap.set(w, {
+        week: w,
+        dateRange: `${formatDate(wStart)} - ${formatDate(wEnd)}`,
+        total: 0,
+        attended: 0
+      });
     }
 
-    if (sDate >= recentWindowStart && sDate <= now) {
-      recentSessions.push(record);
-    } else if (sDate >= previousWindowStart && sDate < recentWindowStart) {
-      previousSessions.push(record);
-    }
-  });
+    validRecords.forEach((record) => {
+      const sDate = new Date(record.sessionId.date);
+      const diffMs = sDate.getTime() - semesterMonday.getTime();
+      const weekNum = Math.max(1, Math.floor(diffMs / (7 * MS_PER_DAY)) + 1);
 
-  const weeklyPercentages = Array.from(weeklyMap.entries()).map(([week, val]) => ({
-    week,
-    percentage: val.total > 0 ? Math.round((val.attended / val.total) * 10000) / 100 : 0,
-    totalClasses: val.total
+      if (weeklyMap.has(weekNum)) {
+        const w = weeklyMap.get(weekNum);
+        w.total += 1;
+        if (['PRESENT', 'LATE'].includes(record.status)) {
+          w.attended += 1;
+        }
+      }
+
+      if (sDate >= recentWindowStart && sDate <= now) {
+        recentSessions.push(record);
+      } else if (sDate >= previousWindowStart && sDate < recentWindowStart) {
+        previousSessions.push(record);
+      }
+    });
+  }
+
+  const weeklyPercentages = Array.from(weeklyMap.values()).map((val) => ({
+    week: val.week,
+    dateRange: val.dateRange,
+    percentage: val.total > 0 ? Math.round((val.attended / val.total) * 10000) / 100 : null,
+    totalClasses: val.total,
+    attendedClasses: val.attended
   }));
 
   let recentPercentage = null;

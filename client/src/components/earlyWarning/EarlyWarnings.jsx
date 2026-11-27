@@ -11,8 +11,15 @@ export const EarlyWarnings = ({
   loading = false
 }) => {
   const [acknowledgingId, setAcknowledgingId] = useState(null);
+  const [showAll, setShowAll] = useState(false);
 
-  const activeWarnings = warnings.filter(w => w.status === 'ACTIVE');
+  // Sort active warnings with CRITICAL priority first, then WARNING, then INFO
+  const severityRank = { CRITICAL: 1, WARNING: 2, INFO: 3 };
+  const activeWarnings = warnings
+    .filter(w => w.status === 'ACTIVE')
+    .sort((a, b) => (severityRank[a.severity] || 99) - (severityRank[b.severity] || 99));
+
+  const visibleActiveWarnings = showAll ? activeWarnings : activeWarnings.slice(0, 3);
   const acknowledgedWarnings = warnings.filter(w => w.status === 'ACKNOWLEDGED');
 
   const handleAcknowledge = async (warningId) => {
@@ -35,23 +42,23 @@ export const EarlyWarnings = ({
         return {
           icon: AlertTriangle,
           badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-500/30',
-          borderClass: 'border-rose-500/40 bg-rose-950/20',
-          label: 'Critical Alert'
+          borderClass: 'border-rose-500/30 bg-rose-950/15',
+          label: 'Priority Advisory'
         };
       case 'WARNING':
         return {
           icon: AlertCircle,
           badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
-          borderClass: 'border-amber-500/40 bg-amber-950/20',
-          label: 'Warning'
+          borderClass: 'border-amber-500/30 bg-amber-950/15',
+          label: 'Attendance Advisory'
         };
       case 'INFO':
       default:
         return {
           icon: Info,
           badgeClass: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
-          borderClass: 'border-blue-500/40 bg-blue-950/20',
-          label: 'Informational Notice'
+          borderClass: 'border-blue-500/30 bg-blue-950/15',
+          label: 'Information Notice'
         };
     }
   };
@@ -135,19 +142,19 @@ export const EarlyWarnings = ({
         </span>
       </div>
 
-      <div className="grid gap-3">
-        {activeWarnings.map((warning) => {
+      <div className="grid gap-2.5">
+        {visibleActiveWarnings.map((warning) => {
           const config = getSeverityConfig(warning.severity);
           const Icon = config.icon;
           return (
             <div
               key={warning._id}
-              className={`rounded-xl border ${config.borderClass} p-4 transition shadow-md`}
+              className={`rounded-xl border ${config.borderClass} p-3.5 transition shadow-sm`}
             >
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
-                    <Icon className="w-5 h-5 text-rose-400" />
+                  <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 shrink-0">
+                    <Icon className="w-4 h-4 text-rose-400" />
                   </div>
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -174,7 +181,7 @@ export const EarlyWarnings = ({
                   </div>
                 </div>
 
-                <div className="sm:self-center">
+                <div className="sm:self-center shrink-0">
                   <Button
                     size="sm"
                     variant="outline"
@@ -190,6 +197,17 @@ export const EarlyWarnings = ({
             </div>
           );
         })}
+
+        {activeWarnings.length > 3 && (
+          <button
+            type="button"
+            onClick={() => setShowAll(!showAll)}
+            className="flex items-center justify-center gap-1.5 text-xs text-brand-400 hover:text-brand-300 font-medium py-1.5 px-4 rounded-lg border border-brand-500/30 bg-brand-500/10 hover:bg-brand-500/20 transition mx-auto mt-1"
+          >
+            <span>{showAll ? 'Show Fewer Warnings' : `View All Warnings (${activeWarnings.length})`}</span>
+            {showAll ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+        )}
 
         {acknowledgedWarnings.map((warning) => {
           const config = getSeverityConfig(warning.severity);

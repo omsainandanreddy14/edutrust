@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
 import EarlyWarning from '../models/EarlyWarning.js';
+import '../models/Subject.js';
+import '../models/Semester.js';
 import { calculateAttendanceRecovery } from './attendanceRecovery.service.js';
 import { generateRecommendations } from './recommendation.service.js';
 
@@ -22,15 +24,113 @@ export const evaluateAndSyncWarnings = async (riskAssessment) => {
     risk = {}
   } = riskAssessment;
 
-  const currentRiskLevel = risk.level || 'LOW';
-  const overallAtt = attendance.overallPercentage;
-  const isSufficient = attendance.isDataSufficient !== false && overallAtt !== null;
-  const consecutiveAbsences = attendance.consecutiveAbsences || 0;
-  const trend = attendance.trend || 'STABLE';
-  const declinePoints = attendance.declinePercentagePoints || 0;
-  const avgMarks = academic.normalizedAverage;
-  const academicDecline = academic.declinePoints || 0;
-  const subjectBreakdown = attendance.subjectBreakdown || [];
+  const currentRiskLevel = risk.level || riskAssessment.riskLevel || 'LOW';
+
+  // Robust field extraction handling both flat objects and nested features
+  let overallAtt = null;
+  if (typeof attendance.overallPercentage === 'number') {
+    overallAtt = attendance.overallPercentage;
+  } else if (typeof attendance.overallPercentage?.percentage === 'number') {
+    overallAtt = attendance.overallPercentage.percentage;
+  } else if (typeof attendance.percentage === 'number') {
+    overallAtt = attendance.percentage;
+  } else if (typeof riskAssessment.overallAttendance?.percentage === 'number') {
+    overallAtt = riskAssessment.overallAttendance.percentage;
+  } else if (typeof riskAssessment.overallAttendance === 'number') {
+    overallAtt = riskAssessment.overallAttendance;
+  }
+
+  const totalClasses = typeof attendance.totalSessions === 'number'
+    ? attendance.totalSessions
+    : (typeof attendance.totalClasses === 'number'
+      ? attendance.totalClasses
+      : (typeof attendance.overallPercentage?.totalClasses === 'number'
+        ? attendance.overallPercentage.totalClasses
+        : (typeof riskAssessment.overallAttendance?.totalClasses === 'number'
+          ? riskAssessment.overallAttendance.totalClasses
+          : 0)));
+
+  const attendedClasses = typeof attendance.attendedSessions === 'number'
+    ? attendance.attendedSessions
+    : (typeof attendance.attendedClasses === 'number'
+      ? attendance.attendedClasses
+      : (typeof attendance.overallPercentage?.attendedClasses === 'number'
+        ? attendance.overallPercentage.attendedClasses
+        : (typeof riskAssessment.overallAttendance?.attendedClasses === 'number'
+          ? riskAssessment.overallAttendance.attendedClasses
+          : 0)));
+
+  let consecutiveAbsences = 0;
+  if (typeof attendance.consecutiveAbsences === 'number') {
+    consecutiveAbsences = attendance.consecutiveAbsences;
+  } else if (typeof attendance.consecutiveAbsences?.currentStreak === 'number') {
+    consecutiveAbsences = attendance.consecutiveAbsences.currentStreak;
+  } else if (typeof riskAssessment.consecutiveAbsences?.currentStreak === 'number') {
+    consecutiveAbsences = riskAssessment.consecutiveAbsences.currentStreak;
+  } else if (typeof riskAssessment.consecutiveAbsences === 'number') {
+    consecutiveAbsences = riskAssessment.consecutiveAbsences;
+  }
+
+  let trend = 'STABLE';
+  if (typeof attendance.trend === 'string') {
+    trend = attendance.trend;
+  } else if (typeof attendance.trend?.trend === 'string') {
+    trend = attendance.trend.trend;
+  } else if (typeof attendance.attendanceTrend?.trend === 'string') {
+    trend = attendance.attendanceTrend.trend;
+  } else if (typeof riskAssessment.attendanceTrend?.trend === 'string') {
+    trend = riskAssessment.attendanceTrend.trend;
+  } else if (typeof riskAssessment.attendanceTrend === 'string') {
+    trend = riskAssessment.attendanceTrend;
+  }
+
+  let declinePoints = 0;
+  if (typeof attendance.declinePercentagePoints === 'number') {
+    declinePoints = attendance.declinePercentagePoints;
+  } else if (typeof attendance.attendanceTrend?.declinePercentagePoints === 'number') {
+    declinePoints = attendance.attendanceTrend.declinePercentagePoints;
+  } else if (typeof riskAssessment.attendanceTrend?.declinePercentagePoints === 'number') {
+    declinePoints = riskAssessment.attendanceTrend.declinePercentagePoints;
+  }
+
+  let avgMarks = null;
+  if (typeof academic.normalizedAverage === 'number') {
+    avgMarks = academic.normalizedAverage;
+  } else if (typeof academic.averageMarks === 'number') {
+    avgMarks = academic.averageMarks;
+  } else if (typeof academic.academicPerformance?.averageMarks === 'number') {
+    avgMarks = academic.academicPerformance.averageMarks;
+  } else if (typeof riskAssessment.academicPerformance?.averageMarks === 'number') {
+    avgMarks = riskAssessment.academicPerformance.averageMarks;
+  } else if (typeof riskAssessment.averageMarks === 'number') {
+    avgMarks = riskAssessment.averageMarks;
+  }
+
+  let academicDecline = 0;
+  if (typeof academic.declinePoints === 'number') {
+    academicDecline = academic.declinePoints;
+  } else if (typeof academic.academicDeclinePoints === 'number') {
+    academicDecline = academic.academicDeclinePoints;
+  } else if (typeof academic.academicPerformance?.academicDeclinePoints === 'number') {
+    academicDecline = academic.academicPerformance.academicDeclinePoints;
+  } else if (typeof riskAssessment.academicPerformance?.academicDeclinePoints === 'number') {
+    academicDecline = riskAssessment.academicPerformance.academicDeclinePoints;
+  }
+
+  let subjectBreakdown = [];
+  if (Array.isArray(attendance.subjectBreakdown)) {
+    subjectBreakdown = attendance.subjectBreakdown;
+  } else if (Array.isArray(attendance.subjectWiseAttendance)) {
+    subjectBreakdown = attendance.subjectWiseAttendance;
+  } else if (Array.isArray(riskAssessment.subjectWiseAttendance)) {
+    subjectBreakdown = riskAssessment.subjectWiseAttendance;
+  }
+
+  const isSufficient = attendance.isDataSufficient !== false &&
+    riskAssessment.dataStatus !== 'INSUFFICIENT' &&
+    riskAssessment.dataCompleteness?.status !== 'INSUFFICIENT' &&
+    totalClasses >= 3 &&
+    overallAtt !== null;
 
   const candidates = [];
 
@@ -51,11 +151,15 @@ export const evaluateAndSyncWarnings = async (riskAssessment) => {
   } else {
     // 2. OVERALL_ATTENDANCE_SHORTAGE
     if (overallAtt < 75) {
-      const rec = attendance.recoveryCalculation || calculateAttendanceRecovery({
-        totalClasses: attendance.totalSessions || 0,
-        attendedClasses: attendance.attendedSessions || 0,
-        targetPercentage: 75
-      });
+      const rec = (attendance.recoveryCalculation && attendance.recoveryCalculation.classesRequired > 0)
+        ? attendance.recoveryCalculation
+        : (riskAssessment.attendanceRecovery && riskAssessment.attendanceRecovery.classesRequired > 0
+          ? riskAssessment.attendanceRecovery
+          : calculateAttendanceRecovery({
+              totalClasses,
+              attendedClasses,
+              targetPercentage: 75
+            }));
       const severity = overallAtt < 65 ? 'CRITICAL' : 'WARNING';
       candidates.push({
         warningType: 'OVERALL_ATTENDANCE_SHORTAGE',
@@ -209,8 +313,10 @@ export const evaluateAndSyncWarnings = async (riskAssessment) => {
     });
 
     if (existing) {
-      // Condition still exists - update metadata and refresh detection timestamp
+      // Condition still exists - update metadata, title, message, and refresh detection timestamp
       existing.lastDetectedAt = new Date();
+      existing.title = candidate.title;
+      existing.message = candidate.message;
       existing.triggerValues = candidate.triggerValues;
       existing.recommendation = candidate.recommendation;
       existing.riskAssessmentId = riskAssessmentId;
@@ -324,6 +430,7 @@ export const getStudentWarnings = async ({
   const unreadCount = await EarlyWarning.countDocuments({
     studentId,
     institutionId,
+    status: { $in: ['ACTIVE', 'ACKNOWLEDGED'] },
     isRead: false
   });
 
