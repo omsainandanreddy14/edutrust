@@ -53,6 +53,12 @@ async function validateRelationships(type, data, institutionId) {
     if (academicYear.status !== 'ACTIVE') throw fail(400, 'Selected academic year is inactive');
     if (Number(data.semesterNumber) > program.totalSemesters) throw fail(400, 'Semester number exceeds program total semesters');
     if (!Number.isInteger(Number(data.semesterNumber)) || Number(data.semesterNumber) < 1) throw fail(400, 'Semester number must be a positive whole number');
+    if (data.startDate && Number.isNaN(new Date(data.startDate).getTime())) {
+      throw fail(400, 'Invalid semester start date');
+    }
+    if (data.endDate && Number.isNaN(new Date(data.endDate).getTime())) {
+      throw fail(400, 'Invalid semester end date');
+    }
     if (data.startDate && data.endDate && new Date(data.startDate) >= new Date(data.endDate)) {
       throw fail(400, 'Semester start date must be before end date');
     }

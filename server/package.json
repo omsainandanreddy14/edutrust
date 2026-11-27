@@ -19,6 +19,7 @@
     "test:warning-security": "node tests/warningSecurity.test.js",
     "test:recalculation": "node tests/riskRecalculation.test.js",
     "test:e2e": "node tests/e2eAcceptance.test.js",
+    "test:live-acceptance": "node tests/liveDynamicAcceptance.js",
     "test:security": "node tests/multiTenancy.test.js",
     "test:csv-import": "node tests/csvUserImport.test.js",
     "test:academic": "node tests/academicStructure.test.js",
