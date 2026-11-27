@@ -57,8 +57,8 @@ export const runRiskDataSeed = async () => {
   console.log(`[Database Connected] Database name: ${mongoose.connection.name}`);
 
   const defaultPassword = process.env.LOCAL_DEV_SEED_PASSWORD || process.env.DEMO_LOGIN_PASSWORD || 'MyEduTrust@123';
-  const salt = await bcrypt.genSalt(10);
-  const passwordHash = await bcrypt.hash(defaultPassword, salt);
+  // Note: User.pre('save') automatically hashes passwordHash if modified, so pass plaintext directly to avoid double hashing
+  const passwordHash = defaultPassword;
 
   // Helper for idempotent creation
   const getOrCreate = async (Model, query, data) => {
