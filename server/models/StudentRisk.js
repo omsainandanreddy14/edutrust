@@ -115,10 +115,9 @@ const studentRiskSchema = new mongoose.Schema({
   },
   riskScore: {
     type: Number,
-    required: true,
     min: 0,
     max: 100,
-    default: 0
+    default: null
   },
   riskLevel: {
     type: String,

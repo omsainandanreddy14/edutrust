@@ -60,7 +60,7 @@ export const evaluateRisk = (features, customConfig = {}) => {
 
   if (hasInsufficientData) {
     return {
-      riskScore: 0,
+      riskScore: null,
       riskLevel: 'INSUFFICIENT_DATA',
       triggeredRules: [],
       riskReasons: ['Insufficient academic and attendance data for reliable risk evaluation (minimum 3 sessions required)'],

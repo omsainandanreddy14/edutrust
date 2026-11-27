@@ -85,7 +85,9 @@ export const getMyWarnings = async (req, res, next) => {
       recommendations,
       riskAssessment: latestRisk ? {
         riskLevel: latestRisk.riskLevel || latestRisk.risk?.level || 'LOW',
-        riskScore: latestRisk.riskScore || latestRisk.risk?.score || 0,
+        riskScore: (latestRisk.riskLevel === 'INSUFFICIENT_DATA' || latestRisk.risk?.level === 'INSUFFICIENT_DATA')
+          ? null
+          : (latestRisk.riskScore ?? latestRisk.risk?.score ?? 0),
         reasons: latestRisk.riskReasons || latestRisk.risk?.reasons || [],
         evaluatedAt: latestRisk.evaluatedAt || latestRisk.evaluationTimestamp || latestRisk.updatedAt,
         attendance: {

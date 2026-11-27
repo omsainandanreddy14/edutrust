@@ -217,7 +217,7 @@ const formatRiskResponse = (riskDoc, studentDoc = null) => {
     attendanceDecline: riskDoc.attendanceTrend?.declinePercentagePoints ?? 0,
     attendanceTrend: riskDoc.attendanceTrend?.trend ?? 'INSUFFICIENT_DATA',
     averageMarks: riskDoc.academicPerformance?.averageMarks ?? null,
-    riskScore: riskDoc.riskScore,
+    riskScore: riskDoc.riskLevel === 'INSUFFICIENT_DATA' ? null : riskDoc.riskScore,
     riskLevel: riskDoc.riskLevel,
     predictionMethod: riskDoc.predictionMethod || 'RULE_BASED',
     ruleVersion: riskDoc.ruleVersion || '1.0.0',

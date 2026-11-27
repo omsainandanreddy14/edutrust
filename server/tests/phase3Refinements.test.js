@@ -134,10 +134,10 @@ async function runRegressionSuite() {
     const warning = await EarlyWarning.findOne({
       studentId: user43._id,
       warningType: 'OVERALL_ATTENDANCE_SHORTAGE',
-      status: 'ACTIVE'
+      status: { $in: ['ACTIVE', 'ACKNOWLEDGED'] }
     });
 
-    assert.ok(warning, 'Active overall attendance warning must exist for Student 43');
+    assert.ok(warning, 'Overall attendance warning must exist for Student 43');
     assert.ok(warning.message.includes('69.2%'), `Warning message must state 69.2%, got: ${warning.message}`);
     assert.strictEqual(warning.triggerValues.classesRequired, 28, 'Classes required must be 28');
   });
@@ -147,7 +147,7 @@ async function runRegressionSuite() {
     const user43 = await User.findOne({ email: /student\.risk\.43/ });
     const enrollment = await StudentEnrollment.findOne({ studentId: user43._id, status: 'ACTIVE' });
 
-    const beforeCount = await EarlyWarning.countDocuments({ studentId: user43._id, status: 'ACTIVE' });
+    const beforeCount = await EarlyWarning.countDocuments({ studentId: user43._id, status: { $in: ['ACTIVE', 'ACKNOWLEDGED'] } });
 
     const features = await extractStudentRiskFeatures({
       institutionId: user43.institutionId,
@@ -184,7 +184,7 @@ async function runRegressionSuite() {
       }
     });
 
-    const afterCount = await EarlyWarning.countDocuments({ studentId: user43._id, status: 'ACTIVE' });
+    const afterCount = await EarlyWarning.countDocuments({ studentId: user43._id, status: { $in: ['ACTIVE', 'ACKNOWLEDGED'] } });
     assert.strictEqual(afterCount, beforeCount, 'Active warning count must remain strictly invariant');
   });
 
