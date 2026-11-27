@@ -1,0 +1,188 @@
+{
+  "model_name": "EduTrust Student Risk Random Forest Pipeline",
+  "model_version": "1.0.0",
+  "feature_schema_version": "1.0.0",
+  "algorithm": "RandomForestClassifier",
+  "model_status": "DEMO_ONLY",
+  "training_timestamp": "2026-11-27T13:58:43.528846+00:00",
+  "dataset_source": "edutrust_risk_dev (Synthetic Demonstration Dataset)",
+  "number_of_independent_students": 100,
+  "total_historical_snapshots": 300,
+  "models": {
+    "attendance_risk_model": {
+      "target": "future_attendance_shortage",
+      "horizon_days": 14,
+      "training_samples": 234,
+      "test_samples": 60,
+      "evaluation_metrics": {
+        "accuracy": 0.8333,
+        "precision": 0.8077,
+        "recall": 0.8077,
+        "f1_score": 0.8077,
+        "roc_auc": 0.9344,
+        "pr_auc": 0.9317,
+        "brier_score": 0.1014
+      },
+      "confusion_matrix": {
+        "true_negatives": 29,
+        "false_positives": 5,
+        "false_negatives": 5,
+        "true_positives": 21
+      },
+      "baseline_comparison": {
+        "majority_class_baseline": {
+          "accuracy": 0.5667,
+          "f1_score": 0.0
+        },
+        "current_attendance_threshold_rule": {
+          "accuracy": 0.8,
+          "precision": 0.8889,
+          "recall": 0.6154,
+          "f1_score": 0.7273
+        }
+      },
+      "top_features": [
+        {
+          "feature": "recent_assessment_avg",
+          "importance": 0.1281,
+          "description": "Average marks in the most recent assessment round"
+        },
+        {
+          "feature": "avg_normalized_marks",
+          "importance": 0.1074,
+          "description": "Average normalized marks across all completed assessments"
+        },
+        {
+          "feature": "absence_frequency",
+          "importance": 0.1051,
+          "description": "Ratio of missed classes to total eligible scheduled classes"
+        },
+        {
+          "feature": "recent_14d_attendance_pct",
+          "importance": 0.1035,
+          "description": "Attendance percentage over the most recent 14-day window"
+        },
+        {
+          "feature": "max_consecutive_absences",
+          "importance": 0.0985,
+          "description": "Longest consecutive absence streak recorded historically"
+        },
+        {
+          "feature": "absent_sessions",
+          "importance": 0.0669,
+          "description": "absent_sessions"
+        },
+        {
+          "feature": "prev_assessment_avg",
+          "importance": 0.0656,
+          "description": "Average marks in earlier assessment rounds"
+        },
+        {
+          "feature": "overall_attendance_pct",
+          "importance": 0.062,
+          "description": "Cumulative attendance percentage across all recorded sessions"
+        },
+        {
+          "feature": "academic_decline_points",
+          "importance": 0.0518,
+          "description": "Decline in assessment performance between testing periods"
+        },
+        {
+          "feature": "attendance_decline_pct_points",
+          "importance": 0.0415,
+          "description": "Downward drop in attendance between historical comparison periods"
+        }
+      ]
+    },
+    "academic_risk_model": {
+      "target": "future_academic_difficulty",
+      "horizon_days": 30,
+      "training_samples": 234,
+      "test_samples": 60,
+      "evaluation_metrics": {
+        "accuracy": 0.9167,
+        "precision": 0.7368,
+        "recall": 1.0,
+        "f1_score": 0.8485,
+        "roc_auc": 0.9612,
+        "pr_auc": 0.811,
+        "brier_score": 0.0601
+      },
+      "confusion_matrix": {
+        "true_negatives": 41,
+        "false_positives": 5,
+        "false_negatives": 0,
+        "true_positives": 14
+      },
+      "baseline_comparison": {
+        "majority_class_baseline": {
+          "accuracy": 0.7667,
+          "f1_score": 0.0
+        },
+        "current_attendance_threshold_rule": {
+          "accuracy": 0.7,
+          "precision": 0.3889,
+          "recall": 0.5,
+          "f1_score": 0.4375
+        }
+      },
+      "top_features": [
+        {
+          "feature": "recent_assessment_avg",
+          "importance": 0.2735,
+          "description": "Average marks in the most recent assessment round"
+        },
+        {
+          "feature": "prev_assessment_avg",
+          "importance": 0.1236,
+          "description": "Average marks in earlier assessment rounds"
+        },
+        {
+          "feature": "avg_normalized_marks",
+          "importance": 0.0961,
+          "description": "Average normalized marks across all completed assessments"
+        },
+        {
+          "feature": "subjects_academic_difficulties_count",
+          "importance": 0.0853,
+          "description": "Number of subjects with assessment averages below passing mark (40%)"
+        },
+        {
+          "feature": "academic_decline_points",
+          "importance": 0.0819,
+          "description": "Decline in assessment performance between testing periods"
+        },
+        {
+          "feature": "max_consecutive_absences",
+          "importance": 0.0719,
+          "description": "Longest consecutive absence streak recorded historically"
+        },
+        {
+          "feature": "recent_14d_attendance_pct",
+          "importance": 0.0708,
+          "description": "Attendance percentage over the most recent 14-day window"
+        },
+        {
+          "feature": "absence_frequency",
+          "importance": 0.0498,
+          "description": "Ratio of missed classes to total eligible scheduled classes"
+        },
+        {
+          "feature": "attendance_decline_pct_points",
+          "importance": 0.044,
+          "description": "Downward drop in attendance between historical comparison periods"
+        },
+        {
+          "feature": "prev_14d_attendance_pct",
+          "importance": 0.0214,
+          "description": "Attendance percentage over the preceding 14-day comparison window"
+        }
+      ]
+    }
+  },
+  "limitations": [
+    "Trained on synthetic demonstration data; not validated for real-world academic decisions.",
+    "Historical timeline is bounded to 8 weeks; model status strictly designated as DEMO_ONLY.",
+    "Operational decisions must prioritize validated rule-based policies."
+  ]
+}

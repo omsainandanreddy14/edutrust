@@ -24,6 +24,7 @@ router.post('/evaluate-all', staffRoles, evaluateAllStudents);
 // Query and dashboard endpoints
 router.get('/students', staffRoles, getStudentsRiskList);
 router.get('/dashboard', staffRoles, getRiskDashboard);
+router.get('/dashboard/stats', staffRoles, getRiskDashboard);
 router.get('/me', requireRole('STUDENT'), getMyRiskAssessment);
 router.get('/students/:studentId', requireRole('SUPER_ADMIN', 'INSTITUTION_ADMIN', 'FACULTY', 'STUDENT'), getStudentRiskDetails);
 

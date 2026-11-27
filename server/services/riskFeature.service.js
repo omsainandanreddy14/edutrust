@@ -24,7 +24,8 @@ export const extractStudentRiskFeatures = async ({
   institutionId,
   studentId,
   enrollment,
-  attendanceThreshold = ATTENDANCE_THRESHOLD_DEFAULT
+  attendanceThreshold = ATTENDANCE_THRESHOLD_DEFAULT,
+  cutoffDate = null
 }) => {
   if (!enrollment || !enrollment._id) {
     throw new Error('Valid enrollment record is required to extract risk features');
@@ -59,9 +60,10 @@ export const extractStudentRiskFeatures = async ({
     })
     .lean();
 
-  // Filter only records that have a valid linked session
+  // Filter only records that have a valid linked session (and on or before cutoff if provided)
+  const cutoffTime = cutoffDate ? new Date(cutoffDate).getTime() : null;
   const validRecords = attendanceRecords
-    .filter(r => r.sessionId && r.sessionId.date)
+    .filter(r => r.sessionId && r.sessionId.date && (!cutoffTime || new Date(r.sessionId.date).getTime() <= cutoffTime))
     .sort((a, b) => new Date(a.sessionId.date) - new Date(b.sessionId.date));
 
   // --- OVERALL ATTENDANCE ---
@@ -153,9 +155,11 @@ export const extractStudentRiskFeatures = async ({
   // --- ATTENDANCE TREND ANALYSIS ---
   // Group into weekly percentages and 14-day comparison windows
   const weeklyMap = new Map();
-  const now = validRecords.length > 0
-    ? new Date(validRecords[validRecords.length - 1].sessionId.date)
-    : new Date();
+  const now = cutoffTime
+    ? new Date(cutoffDate)
+    : (validRecords.length > 0
+      ? new Date(validRecords[validRecords.length - 1].sessionId.date)
+      : new Date());
 
   const MS_PER_DAY = 24 * 60 * 60 * 1000;
   const recentWindowStart = new Date(now.getTime() - (14 * MS_PER_DAY));
@@ -225,7 +229,7 @@ export const extractStudentRiskFeatures = async ({
     .lean();
 
   const validResults = results
-    .filter(r => r.assessmentId && r.assessmentId.maxMarks > 0)
+    .filter(r => r.assessmentId && r.assessmentId.maxMarks > 0 && (!cutoffTime || new Date(r.assessmentId.assessmentDate || r.createdAt).getTime() <= cutoffTime))
     .sort((a, b) => new Date(a.assessmentId.assessmentDate || a.createdAt) - new Date(b.assessmentId.assessmentDate || b.createdAt));
 
   let totalNormalizedMarks = 0;

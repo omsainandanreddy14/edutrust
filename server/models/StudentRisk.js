@@ -152,8 +152,38 @@ const studentRiskSchema = new mongoose.Schema({
   },
   predictionMethod: {
     type: String,
-    enum: ['RULE_BASED'],
+    enum: ['RULE_BASED', 'HYBRID', 'ML_ONLY'],
     default: 'RULE_BASED'
+  },
+  finalRiskLevel: {
+    type: String,
+    enum: ['LOW', 'MEDIUM', 'HIGH', 'INSUFFICIENT_DATA'],
+    default: 'LOW'
+  },
+  ruleBasedRisk: {
+    score: { type: Number, default: 0 },
+    level: { type: String, enum: ['LOW', 'MEDIUM', 'HIGH', 'INSUFFICIENT_DATA'], default: 'LOW' }
+  },
+  mlPrediction: {
+    attendanceShortageProbability: { type: Number, default: null, min: 0, max: 1 },
+    attendanceShortagePrediction: { type: Number, default: null },
+    attendanceHorizonDays: { type: Number, default: 14 },
+    attendancePredictionStatus: { type: String, default: 'UNAVAILABLE' },
+    academicDifficultyProbability: { type: Number, default: null, min: 0, max: 1 },
+    academicDifficultyPrediction: { type: Number, default: null },
+    academicHorizonDays: { type: Number, default: 30 },
+    academicPredictionStatus: { type: String, default: 'UNAVAILABLE' },
+    modelVersion: { type: String, default: null },
+    featureSchemaVersion: { type: String, default: null },
+    modelStatus: { type: String, default: 'UNAVAILABLE' },
+    predictionTimestamp: { type: Date, default: null },
+    explanations: [String],
+    topFeatureContributions: { type: mongoose.Schema.Types.Mixed, default: {} },
+    unavailableReasons: [String]
+  },
+  fallbackReason: {
+    type: String,
+    default: null
   },
   ruleVersion: {
     type: String,

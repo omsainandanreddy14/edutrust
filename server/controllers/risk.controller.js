@@ -5,6 +5,7 @@ import { FacultyAssignment } from '../models/FacultyAssignment.js';
 import { User } from '../models/User.js';
 import { extractStudentRiskFeatures } from '../services/riskFeature.service.js';
 import { evaluateRisk } from '../services/riskEngine.service.js';
+import { evaluateHybridRisk } from '../services/hybridRisk.service.js';
 import { logAudit } from '../utils/auditLogger.js';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -87,8 +88,8 @@ const evaluateAndSaveStudent = async (studentId, req) => {
     enrollment
   });
 
-  // 5. Evaluate risk using the rule-based risk engine
-  const evaluation = evaluateRisk(features);
+  // 5. Evaluate risk using hybrid engine (evaluates rules + ML with safe fallback)
+  const evaluation = await evaluateHybridRisk(features);
 
   // 6. Safe upsert into StudentRisk
   const riskDoc = await StudentRisk.findOneAndUpdate(
@@ -116,6 +117,10 @@ const evaluateAndSaveStudent = async (studentId, req) => {
         academicPerformance: features.academicPerformance,
         riskScore: evaluation.riskScore,
         riskLevel: evaluation.riskLevel,
+        finalRiskLevel: evaluation.finalRiskLevel,
+        ruleBasedRisk: evaluation.ruleBasedRisk,
+        mlPrediction: evaluation.mlPrediction,
+        fallbackReason: evaluation.fallbackReason,
         triggeredRules: evaluation.triggeredRules,
         riskReasons: evaluation.riskReasons,
         attendanceRecovery: evaluation.attendanceRecovery,
