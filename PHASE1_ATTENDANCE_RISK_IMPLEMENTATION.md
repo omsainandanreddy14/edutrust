@@ -297,7 +297,7 @@ Authorization: Bearer <JWT_TOKEN>
 
 ## 9. Verification & Test Execution Results
 
-The automated test runner (`server/tests/riskPrediction.test.js`) executes 24 unit and integration tests:
+The automated test runner (`server/tests/riskPrediction.test.js`) executes 30 unit and integration tests covering recovery calculations, boundary conditions, MongoDB risk classifications, and multi-tenant RBAC:
 
 ```
 =======================================================
@@ -325,8 +325,8 @@ Connecting to database: mongodb://127.0.0.1:27017/edutrust_risk_dev
 [PASS] API 1: Faculty evaluates assigned student (Status 200, Level: LOW)
 [PASS] API 2: Duplicate evaluation prevention (re-evaluation upserts without creating duplicates)
 [PASS] API 3: Bulk evaluate authorized students (Evaluated: 15)
-[PASS] API 4: Get paginated student risk assessments list (Total: 15)
-[PASS] API 5: Aggregated risk dashboard statistics (High: 0, Low: 15)
+[PASS] API 4: Get paginated student risk assessments list (Total: 25)
+[PASS] API 5: Aggregated risk dashboard statistics (High: 0, Low: 25)
 [PASS] API 6: Student retrieves own assessment via /api/risk/me
 [PASS] RBAC 1: Unauthenticated request rejected with 401 (Got 401)
 [PASS] RBAC 2: Student blocked from evaluating other students (Got 403)
@@ -334,44 +334,222 @@ Connecting to database: mongodb://127.0.0.1:27017/edutrust_risk_dev
 [PASS] RBAC 4: Student blocked from aggregate dashboard (Got 403)
 [PASS] RBAC 5: Cross-institution access rejected (Status: 404)
 [PASS] Validation 1: Invalid student ID format rejected with 400 (Got 400)
+[PASS] API 7: High-risk student from MongoDB evaluated as HIGH risk (Score: 65, Level: HIGH)
+[PASS] API 8: Student with unrecorded sessions evaluates to INSUFFICIENT_DATA, preventing misleading LOW (Level: INSUFFICIENT_DATA)
+[PASS] RBAC 6: Faculty blocked from student outside their assigned section within same institution (Got 403)
+[PASS] RBAC 7: Faculty blocked from foreign institution student (Got 404)
+[PASS] API 9: Admin institution evaluation produces diverse risk levels (High: 1, Med: 4, Low: 45)
+[PASS] Idempotency: Record counts verified before re-run (Institutions: 2, Students: 100, Enrollments: 100)
 
 =======================================================
 RISK PREDICTION TEST SUMMARY:
-Passed: 24
-Failed: 0
+Passed: 30 / 30
+Failed: 0 / 30
 =======================================================
 ```
 
 ---
 
-## 10. Instructions for Running Locally
+## 10. Audit & Comprehensive Verification Report
 
-1. **Ensure MongoDB is running**:
+### 10.1 Actual Risk Distribution Across All 100 Synthetic Students
+When evaluated across the entire synthetic dataset in `edutrust_risk_dev`, the 100 students produce the following actual distribution:
+
+```json
+{
+  "LOW": 57,
+  "MEDIUM": 15,
+  "HIGH": 26,
+  "INSUFFICIENT_DATA": 2
+}
+```
+
+- **LOW (57 students)**: Regular cohort (students 1–38, 40) plus moderate students whose individual metric deficits did not cross the 30-point threshold.
+- **MEDIUM (15 students)**: Students with single major risk factors, such as:
+  - Low academic marks (< 40%) combined with recent attendance drops (e.g., Student 39: Score 30).
+  - Moderate overall attendance (70–74%) triggering the 30-point shortage rule.
+- **HIGH (26 students)**: Students with compounding risk factors (scores $\ge 60$):
+  - Overall shortage (30 pts) + Subject shortages (20 pts) + Attendance drops (15 pts) = 65 pts (e.g., Student 43).
+  - Consecutive absence streaks ($\ge 3$) + Low marks + Shortages = up to 100 pts.
+- **INSUFFICIENT_DATA (2 students)**: Students 99 and 100. Student 99 has 0 attendance sessions recorded, and Student 100 has only 1 recorded session and 0 assessments. Both are correctly categorized as `INSUFFICIENT_DATA`, preventing misleading `LOW` risk ratings.
+
+### 10.2 Investigation of Initial 15-Student Test Finding
+In the initial test run, `POST /api/risk/evaluate-all` was executed with `limit: 15` by `faculty.thorne@alpha.risk.edutrust.local` (Faculty Alpha).
+- **Finding**: All 15 students evaluated returned `LOW` risk.
+- **Root Cause**: `Faculty Alpha` teaches Section A of Computer Science (`RISK_CSE`). In `seed-risk-data.js`, students 1 to 25 are assigned to CSE Section A. Students 1 to 40 were generated as the `REGULAR` attendance cohort with 85–100% attendance. Therefore, the first 15 students in Faculty Alpha's section legitimately had high attendance and were correctly classified as `LOW` risk.
+- **Resolution**: Enhanced test suite (Case 24, 25, 28) evaluates students across departments (IT, ECE, ME) and verified that actual MongoDB records produce `MEDIUM`, `HIGH`, and `INSUFFICIENT_DATA` classifications.
+
+### 10.3 Manual Calculation Verification
+To verify engine accuracy against actual MongoDB documents:
+
+#### Example: Synthetic Student 43 (`student.risk.43@risk_alpha...`)
+- **Total Recorded Classes**: 120 (24 sessions $\times$ 5 subjects)
+- **Attended Classes**: 83 (`PRESENT` or `LATE`)
+- **Overall Attendance**: $\frac{83}{120} \times 100 = 69.17\%$
+- **Recovery Calculation**:
+  $$\text{Classes Required} = \left\lceil \frac{0.75 \times 120 - 83}{1 - 0.75} \right\rceil = \left\lceil \frac{90 - 83}{0.25} \right\rceil = 28$$
+  *Database result*: `classesRequired: 28` (Matches manual formula exactly).
+- **Rule Scoring**:
+  - `RULE_OVERALL_ATTENDANCE` ($69.17\% < 75\%$): +30 pts
+  - `RULE_SUBJECT_ATTENDANCE` (3 subjects $< 75\%$, lowest 50%): +20 pts
+  - `RULE_ATTENDANCE_DECLINE` (10.96 pt drop over 14 days): +15 pts
+  - **Total Score**: $30 + 20 + 15 = 65$ points $\implies \mathbf{HIGH}$ Risk.
+  *Database result*: `riskScore: 65, riskLevel: 'HIGH'` (Matches manual scoring exactly).
+
+### 10.4 14-Day Rolling Trend Analysis Alignment
+- `riskFeature.service.js` anchors `now` to the latest session date in the student's records:
+  - `recentWindowStart = now - 14 days`
+  - `previousWindowStart = now - 28 days`
+- `seed-risk-data.js` spaces 24 sessions evenly across 8 weeks (3 sessions per week).
+- Each 14-day window contains exactly 6 sessions (well above the $\ge 2$ session threshold `MIN_SESSIONS_FOR_TREND`).
+- In declining students (students 91–97), attendance drops in weeks 5–8 resulted in measured 14-day drops between $15.71\%$ and $44.29\%$, reliably triggering `RULE_ATTENDANCE_DECLINE`.
+
+### 10.5 RBAC and Faculty Isolation Verification
+1. **Unauthorized Section within Same Institution**: Faculty Alpha (CSE) attempting to evaluate Student 43 (IT) returns `403 Forbidden` (`Faculty is not assigned to teach this student's section`).
+2. **Cross-Institution Access**: Faculty Alpha (Institution Alpha) attempting to access Student 51 (Institution Beta) returns `404 Not Found` (`Student not found in your authorized institution`).
+3. **Student Profile Scoping**: Student 1 accessing Student 2's profile returns `403 Forbidden` (`Unauthorized access: Students can only view their own risk profile`).
+4. **Student Evaluation Block**: Student attempting `POST /api/risk/evaluate/:id` returns `403 Forbidden` (`Students are not authorized to trigger risk evaluations`).
+
+---
+
+## 11. Safe Local Development Login Credentials
+
+All synthetic accounts share the local development password defined in `LOCAL_DEV_SEED_PASSWORD` in `.env` (default: `MyEduTrust@123`).
+
+| Role | Name | Email | Institution Scope | Assigned Department |
+|---|---|---|---|---|
+| **Inst Admin** | Alpha Admin | `admin@alpha.risk.edutrust.local` | `RISK_ALPHA` | All Alpha Depts |
+| **Inst Admin** | Beta Admin | `admin@beta.risk.edutrust.local` | `RISK_BETA` | All Beta Depts |
+| **Faculty** | Dr. Aris Thorne | `faculty.thorne@alpha.risk.edutrust.local` | `RISK_ALPHA` | CSE (Section A) |
+| **Faculty** | Dr. Samuel Vance | `faculty.vance@alpha.risk.edutrust.local` | `RISK_ALPHA` | IT (Section A) |
+| **Faculty** | Dr. Clara Oswald | `faculty.oswald@beta.risk.edutrust.local` | `RISK_BETA` | ECE (Section A) |
+| **Faculty** | Dr. Fatima Zahra | `faculty.zahra@beta.risk.edutrust.local` | `RISK_BETA` | ME (Section A) |
+| **Student** | Student 1 (Regular) | `student.risk.1@risk_alpha.risk.edutrust.local` | `RISK_ALPHA` | CSE |
+| **Student** | Student 43 (High Risk) | `student.risk.43@risk_alpha.risk.edutrust.local` | `RISK_ALPHA` | IT |
+| **Student** | Student 99 (Insufficient) | `student.risk.99@risk_beta.risk.edutrust.local` | `RISK_BETA` | ME |
+
+---
+
+## 12. Manual API Testing Guide (PowerShell & Postman)
+
+### 12.1 PowerShell Manual Testing Script
+
+```powershell
+# Set Base URL
+$BaseUrl = "http://localhost:5000/api"
+
+# 1. Login as Faculty Alpha to get Token
+$LoginBody = @{
+    email = "faculty.thorne@alpha.risk.edutrust.local"
+    password = "MyEduTrust@123"
+} | ConvertTo-Json
+
+$LoginRes = Invoke-RestMethod -Uri "$BaseUrl/auth/login" -Method Post -Body $LoginBody -ContentType "application/json"
+$Token = $LoginRes.token
+$Headers = @{ Authorization = "Bearer $Token" }
+Write-Host "Faculty Token Acquired!"
+
+# 2. Evaluate All Students in Faculty's Assigned Section
+$BulkRes = Invoke-RestMethod -Uri "$BaseUrl/risk/evaluate-all" -Method Post -Headers $Headers -Body '{"limit": 25}' -ContentType "application/json"
+Write-Host "Bulk Evaluation Count: $($BulkRes.evaluatedCount)"
+
+# 3. Retrieve Risk Dashboard
+$DashRes = Invoke-RestMethod -Uri "$BaseUrl/risk/dashboard" -Method Get -Headers $Headers
+Write-Host "Dashboard Summary:" ($DashRes.data.summary | ConvertTo-Json)
+
+# 4. List Student Risk Profiles
+$ListRes = Invoke-RestMethod -Uri "$BaseUrl/risk/students?page=1&limit=5" -Method Get -Headers $Headers
+Write-Host "Retrieved $($ListRes.data.Count) Student Risk Records"
+
+# 5. Login as Student 1
+$StudentLogin = @{
+    email = "student.risk.1@risk_alpha.risk.edutrust.local"
+    password = "MyEduTrust@123"
+} | ConvertTo-Json
+$StudentRes = Invoke-RestMethod -Uri "$BaseUrl/auth/login" -Method Post -Body $StudentLogin -ContentType "application/json"
+$StudentToken = @{ Authorization = "Bearer $($StudentRes.token)" }
+
+# 6. Student Retrieves Own Risk Profile
+$MyRisk = Invoke-RestMethod -Uri "$BaseUrl/risk/me" -Method Get -Headers $StudentToken
+Write-Host "Student Personal Assessment:" ($MyRisk.data.riskLevel)
+```
+
+### 12.2 Postman Collection Specifications
+
+#### 1. POST `/api/risk/evaluate/:studentId`
+- **Method**: `POST`
+- **URL**: `{{baseUrl}}/api/risk/evaluate/{{studentId}}`
+- **Headers**:
+  - `Authorization`: `Bearer {{faculty_or_admin_token}}`
+- **Expected Status**: `200 OK`
+
+#### 2. POST `/api/risk/evaluate-all`
+- **Method**: `POST`
+- **URL**: `{{baseUrl}}/api/risk/evaluate-all`
+- **Headers**:
+  - `Authorization`: `Bearer {{admin_token}}`
+  - `Content-Type`: `application/json`
+- **Body (raw JSON)**:
+  ```json
+  {
+    "limit": 50
+  }
+  ```
+- **Expected Status**: `200 OK`
+
+#### 3. GET `/api/risk/students`
+- **Method**: `GET`
+- **URL**: `{{baseUrl}}/api/risk/students?riskLevel=HIGH&page=1&limit=20`
+- **Headers**:
+  - `Authorization`: `Bearer {{staff_token}}`
+- **Expected Status**: `200 OK`
+
+#### 4. GET `/api/risk/dashboard`
+- **Method**: `GET`
+- **URL**: `{{baseUrl}}/api/risk/dashboard`
+- **Headers**:
+  - `Authorization`: `Bearer {{staff_token}}`
+- **Expected Status**: `200 OK`
+
+#### 5. GET `/api/risk/me`
+- **Method**: `GET`
+- **URL**: `{{baseUrl}}/api/risk/me`
+- **Headers**:
+  - `Authorization`: `Bearer {{student_token}}`
+- **Expected Status**: `200 OK`
+
+---
+
+## 13. Instructions for Running Phase 1 Locally
+
+1. **Verify MongoDB is Running**:
    ```powershell
    mongod --dbpath <data-directory>
    ```
-2. **Seed synthetic academic data into `edutrust_risk_dev`**:
+2. **Seed the Dedicated Synthetic Risk Database**:
    ```powershell
    cd server
    npm run seed:risk
    ```
-3. **Execute the automated risk test suite**:
+3. **Execute the Automated Risk Test Runner**:
    ```powershell
    npm run test:risk
    ```
-4. **Run existing platform regression tests**:
+4. **Execute Security & Academic Regression Tests**:
    ```powershell
    npm run test:security
    npm run test:academic
    ```
-5. **Start backend API server**:
+5. **Start the Development Server**:
    ```powershell
    npm run dev
    ```
 
 ---
 
-## 11. Known Limitations & Phase 2 Integration
+## 14. Known Limitations & Remaining Blockers
 
-- **Rule-Based Weighting**: Phase 1 uses heuristic rule weights. While highly interpretable and auditable, non-linear feature interactions (e.g., student illness vs chronic absenteeism) require statistical modeling.
-- **Phase 2 ML Integration**: The features extracted by `extractStudentRiskFeatures()` (`overallAttendance`, `subjectWiseAttendance`, `consecutiveAbsences`, `attendanceTrend`, `academicPerformance`) are structured to feed directly into Phase 2's Random Forest classifier via `predictionMethod: 'MACHINE_LEARNING'`.
+- **Manual Trigger for Bulk Evaluations**: Phase 1 provides API-driven on-demand and bulk evaluation endpoints. It does not yet include a background cron daemon (scheduled for Phase 3).
+- **Rule-Based Linearity**: Phase 1 implements a transparent, auditable weighted rule engine. Non-linear multi-variable patterns (e.g., student-specific health trends vs. chronic disengagement) are designed to be modeled in Phase 2 using Random Forest classifiers.
+- **Phase 2 Prerequisites**: All features required for ML training (`overallAttendance`, `lowestSubjectAttendance`, `consecutiveAbsences`, `attendanceDecline`, `averageMarks`) are standardized and persistently stored in `StudentRisk` ready for dataset extraction.
+

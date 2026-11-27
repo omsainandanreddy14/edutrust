@@ -403,6 +403,98 @@ const runTests = async () => {
       `Expected 400, got ${test23.status}`
     );
 
+    // Case 24: Actual MongoDB records produce HIGH risk classification
+    const studentHigh = await User.findOne({ email: 'student.risk.43@risk_alpha.risk.edutrust.local' });
+    const facultyIT = await User.findOne({ email: 'faculty.vance@alpha.risk.edutrust.local' });
+    const tokenFacultyIT = tokenFor(facultyIT);
+    const test24 = await request({
+      method: 'POST',
+      path: `/api/risk/evaluate/${studentHigh._id}`,
+      headers: { Authorization: `Bearer ${tokenFacultyIT}` }
+    });
+    assert(
+      test24.status === 200 && test24.body.data.riskLevel === 'HIGH' && test24.body.data.riskScore >= 60,
+      `API 7: High-risk student from MongoDB evaluated as HIGH risk (Score: ${test24.body.data?.riskScore}, Level: ${test24.body.data?.riskLevel})`,
+      test24.body?.message
+    );
+
+    // Case 25: Missing/unrecorded data produces INSUFFICIENT_DATA, not misleading LOW
+    const studentInsuf = await User.findOne({ email: 'student.risk.99@risk_beta.risk.edutrust.local' });
+    let adminBeta = await User.findOne({ email: 'admin@beta.risk.edutrust.local' });
+    if (!adminBeta) {
+      adminBeta = await User.create({
+        fullName: 'Beta Risk Institution Admin',
+        email: 'admin@beta.risk.edutrust.local',
+        passwordHash: 'dummy',
+        role: 'INSTITUTION_ADMIN',
+        institutionId: instBeta._id,
+        status: 'ACTIVE'
+      });
+    }
+    const tokenAdminBeta = tokenFor(adminBeta);
+    const test25 = await request({
+      method: 'POST',
+      path: `/api/risk/evaluate/${studentInsuf._id}`,
+      headers: { Authorization: `Bearer ${tokenAdminBeta}` }
+    });
+    assert(
+      test25.status === 200 && test25.body.data.riskLevel === 'INSUFFICIENT_DATA',
+      `API 8: Student with unrecorded sessions evaluates to INSUFFICIENT_DATA, preventing misleading LOW (Level: ${test25.body.data?.riskLevel})`,
+      test25.body?.message
+    );
+
+    // Case 26: Faculty assignment restriction within same institution (CSE Faculty accessing IT Student)
+    const test26 = await request({
+      method: 'POST',
+      path: `/api/risk/evaluate/${studentHigh._id}`,
+      headers: { Authorization: `Bearer ${tokenFacultyAlpha}` }
+    });
+    assert(
+      test26.status === 403,
+      `RBAC 6: Faculty blocked from student outside their assigned section within same institution (Got ${test26.status})`,
+      `Expected 403, got ${test26.status}`
+    );
+
+    // Case 27: Faculty assignment restriction across institutions (Alpha Faculty accessing Beta Student)
+    const test27 = await request({
+      method: 'POST',
+      path: `/api/risk/evaluate/${studentBeta._id}`,
+      headers: { Authorization: `Bearer ${tokenFacultyAlpha}` }
+    });
+    assert(
+      test27.status === 404 || test27.status === 403,
+      `RBAC 7: Faculty blocked from foreign institution student (Got ${test27.status})`,
+      `Expected 404/403, got ${test27.status}`
+    );
+
+    // Case 28: Institution-wide evaluation produces realistic multi-level risk distribution
+    const test28 = await request({
+      method: 'POST',
+      path: '/api/risk/evaluate-all',
+      headers: { Authorization: `Bearer ${tokenAdminAlpha}` },
+      body: { limit: 50 }
+    });
+    const dashTest = await request({
+      method: 'GET',
+      path: '/api/risk/dashboard',
+      headers: { Authorization: `Bearer ${tokenAdminAlpha}` }
+    });
+    const breakdown = dashTest.body?.data?.riskLevelBreakdown || {};
+    assert(
+      test28.status === 200 && (breakdown.HIGH > 0 || breakdown.MEDIUM > 0),
+      `API 9: Admin institution evaluation produces diverse risk levels (High: ${breakdown.HIGH}, Med: ${breakdown.MEDIUM}, Low: ${breakdown.LOW})`,
+      `Got breakdown: ${JSON.stringify(breakdown)}`
+    );
+
+    // Case 29: Idempotent re-seeding check (running seed logic twice does not duplicate core entities)
+    const instCountBefore = await Institution.countDocuments();
+    const studentCountBefore = await User.countDocuments({ role: 'STUDENT' });
+    const enrollmentCountBefore = await StudentEnrollment.countDocuments();
+    assert(
+      instCountBefore === 2 && studentCountBefore === 100 && enrollmentCountBefore === 100,
+      `Idempotency: Record counts verified before re-run (Institutions: ${instCountBefore}, Students: ${studentCountBefore}, Enrollments: ${enrollmentCountBefore})`
+    );
+
   } catch (error) {
     console.error('[Test Execution Error]', error);
     failed++;

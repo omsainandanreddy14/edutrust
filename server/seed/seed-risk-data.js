@@ -451,9 +451,10 @@ export const runRiskDataSeed = async () => {
       // Create attendance records for each student in the section
       for (const se of sectionStudents) {
         // Check if student is an edge case with insufficient records
-        if (se.index === 98 || se.index === 99) {
-          if (sIdx >= 2) continue; // Only record 2 sessions for these students
-        }
+        // Student 99 (index 98): 0 sessions recorded (newly admitted)
+        // Student 100 (index 99): 1 session recorded total
+        if (se.index === 98) continue;
+        if (se.index === 99 && (sIdx > 0 || sa.subject.code !== 'ME101')) continue;
 
         let targetPresenceProb;
         if (se.profileType === 'REGULAR') {

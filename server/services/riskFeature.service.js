@@ -3,6 +3,7 @@ import { AttendanceRecord } from '../models/AttendanceRecord.js';
 import { Assessment } from '../models/Assessment.js';
 import { AssessmentResult } from '../models/AssessmentResult.js';
 import { FacultyAssignment } from '../models/FacultyAssignment.js';
+import { Subject } from '../models/Subject.js';
 import { calculateAttendanceRecovery } from './attendanceRecovery.service.js';
 
 const ATTENDANCE_THRESHOLD_DEFAULT = 75;

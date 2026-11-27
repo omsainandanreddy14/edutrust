@@ -50,14 +50,20 @@ export const evaluateRisk = (features, customConfig = {}) => {
   let riskScore = 0;
 
   const dataCompleteness = features.dataCompleteness || { status: 'SUFFICIENT' };
+  const totalClasses = features.overallAttendance?.totalClasses || 0;
 
-  // If data is completely insufficient (no attendance records), classify as INSUFFICIENT_DATA
-  if (dataCompleteness.status === 'INSUFFICIENT' || features.overallAttendance?.totalClasses === 0) {
+  // Reliable classification requires sufficient history.
+  // Missing data or insufficient attendance records (< 3 sessions) must not produce a misleading LOW risk classification.
+  const hasInsufficientData = dataCompleteness.status === 'INSUFFICIENT' ||
+    totalClasses < 3 ||
+    (totalClasses < 5 && features.academicPerformance?.averageMarks === null);
+
+  if (hasInsufficientData) {
     return {
       riskScore: 0,
       riskLevel: 'INSUFFICIENT_DATA',
       triggeredRules: [],
-      riskReasons: ['Insufficient academic and attendance data for reliable risk evaluation'],
+      riskReasons: ['Insufficient academic and attendance data for reliable risk evaluation (minimum 3 sessions required)'],
       recommendation: 'Ensure student attendance and assessment records are recorded and verified.',
       predictionMethod: 'RULE_BASED',
       ruleVersion: config.version,
