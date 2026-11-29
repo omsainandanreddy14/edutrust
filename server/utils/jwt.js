@@ -29,10 +29,15 @@ export const verifyToken = (token) => {
 };
 
 export const sendTokenResponse = (user, statusCode, res, message = 'Authentication successful') => {
+  const rawInstId = user.institutionId;
+  const institutionId = rawInstId
+    ? (rawInstId._id ? rawInstId._id.toString() : rawInstId.toString())
+    : null;
+
   const payload = {
     userId: user._id.toString(),
     role: user.role,
-    institutionId: user.institutionId ? user.institutionId.toString() : null
+    institutionId
   };
 
   const token = generateToken(payload);

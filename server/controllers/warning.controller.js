@@ -43,9 +43,14 @@ export const getMyWarnings = async (req, res, next) => {
 
     const activeEnrollment = await resolveStudentActiveEnrollment(studentId, institutionId);
 
+    const activeSemesterId = activeEnrollment?.semesterId
+      ? (activeEnrollment.semesterId._id || activeEnrollment.semesterId)
+      : null;
+
     const result = await getStudentWarnings({
       studentId,
       institutionId,
+      semesterId: activeSemesterId,
       status,
       page,
       limit

@@ -5,6 +5,7 @@ import { StudentEnrollment } from '../models/StudentEnrollment.js';
 import { extractStudentRiskFeatures } from './riskFeature.service.js';
 import { evaluateHybridRisk } from './hybridRisk.service.js';
 import { evaluateAndSyncWarnings } from './earlyWarning.service.js';
+import { resolveStudentActiveEnrollment } from '../utils/academicTerm.js';
 
 /**
  * Recalculates risk and syncs early warnings for a single affected student.
@@ -22,15 +23,18 @@ export const recalculateStudentRiskAndWarnings = async ({
     const institutionObjectId = new mongoose.Types.ObjectId(institutionId);
 
     // 1. Fetch enrollment
-    const query = {
-      institutionId: institutionObjectId,
-      studentId: studentObjectId,
-      status: 'ACTIVE'
-    };
+    let enrollment = null;
     if (semesterId) {
-      query.semesterId = new mongoose.Types.ObjectId(semesterId);
+      enrollment = await StudentEnrollment.findOne({
+        institutionId: institutionObjectId,
+        studentId: studentObjectId,
+        semesterId: new mongoose.Types.ObjectId(semesterId),
+        status: 'ACTIVE'
+      }).lean();
     }
-    const enrollment = await StudentEnrollment.findOne(query).lean();
+    if (!enrollment) {
+      enrollment = await resolveStudentActiveEnrollment(studentObjectId, institutionObjectId);
+    }
     if (!enrollment) {
       return null;
     }

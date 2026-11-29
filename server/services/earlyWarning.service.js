@@ -351,6 +351,23 @@ export const evaluateAndSyncWarnings = async (riskAssessment) => {
 
   // Resolve warnings that are no longer triggered, provided sufficient updated data exists
   if (isSufficient) {
+    // Resolve any stale INSUFFICIENT_DATA warnings for this student
+    await EarlyWarning.updateMany(
+      {
+        institutionId,
+        studentId,
+        warningType: 'INSUFFICIENT_DATA',
+        status: { $in: ['ACTIVE', 'ACKNOWLEDGED'] }
+      },
+      {
+        $set: {
+          status: 'RESOLVED',
+          resolvedAt: new Date(),
+          lastDetectedAt: new Date()
+        }
+      }
+    );
+
     for (const w of existingUnresolved) {
       const wSubKey = w.subjectId ? w.subjectId.toString() : 'null';
       const key = `${w.warningType}_${wSubKey}`;
@@ -400,6 +417,7 @@ export const acknowledgeStudentWarning = async ({ warningId, studentId, institut
 export const getStudentWarnings = async ({
   studentId,
   institutionId,
+  semesterId = null,
   status = null,
   page = 1,
   limit = 20
@@ -408,6 +426,10 @@ export const getStudentWarnings = async ({
     studentId,
     institutionId
   };
+
+  if (semesterId) {
+    query.semesterId = semesterId;
+  }
 
   if (status) {
     query.status = status;
@@ -421,18 +443,24 @@ export const getStudentWarnings = async ({
     .skip(skip)
     .limit(parseInt(limit, 10));
 
-  const activeCount = await EarlyWarning.countDocuments({
+  const activeCountQuery = {
     studentId,
     institutionId,
     status: 'ACTIVE'
-  });
+  };
+  if (semesterId) activeCountQuery.semesterId = semesterId;
 
-  const unreadCount = await EarlyWarning.countDocuments({
+  const activeCount = await EarlyWarning.countDocuments(activeCountQuery);
+
+  const unreadCountQuery = {
     studentId,
     institutionId,
     status: { $in: ['ACTIVE', 'ACKNOWLEDGED'] },
     isRead: false
-  });
+  };
+  if (semesterId) unreadCountQuery.semesterId = semesterId;
+
+  const unreadCount = await EarlyWarning.countDocuments(unreadCountQuery);
 
   return {
     warnings,

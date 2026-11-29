@@ -74,13 +74,13 @@ export const EarlyWarnings = ({
   }
 
   // Case 1: Insufficient data or Not Evaluated or No sessions recorded
+  const totalClasses = riskAssessment?.attendance?.totalClasses ?? 0;
   const isDataInsufficient =
     !riskAssessment ||
     riskAssessment.riskLevel === 'INSUFFICIENT_DATA' ||
     riskAssessment.riskLevel === 'NOT_EVALUATED' ||
     riskAssessment.dataStatus === 'INSUFFICIENT' ||
-    (riskAssessment.attendance?.totalClasses !== undefined && riskAssessment.attendance.totalClasses < 3) ||
-    warnings.some(w => w.warningType === 'INSUFFICIENT_DATA');
+    (totalClasses < 3 && activeWarnings.some(w => w.warningType === 'INSUFFICIENT_DATA'));
 
   if (isDataInsufficient) {
     return (
@@ -110,8 +110,8 @@ export const EarlyWarnings = ({
   if (
     activeWarnings.length === 0 &&
     acknowledgedWarnings.length === 0 &&
-    riskAssessment?.riskLevel === 'LOW' &&
-    (riskAssessment.attendance?.totalClasses ?? 0) >= 3
+    (riskAssessment?.riskLevel === 'LOW' || !riskAssessment?.riskLevel) &&
+    totalClasses >= 3
   ) {
     return (
       <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-5 space-y-2">
@@ -123,7 +123,7 @@ export const EarlyWarnings = ({
             <div className="flex items-center gap-2">
               <h3 className="text-base font-bold text-slate-100">You're On Track</h3>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/20 text-emerald-300">
-                Satisfactory
+                Satisfactory · Low Risk
               </span>
             </div>
             <p className="text-xs text-slate-300 mt-1">
@@ -143,17 +143,39 @@ export const EarlyWarnings = ({
   // Case 3: Display active and acknowledged warnings
   return (
     <div className="space-y-4" id="academic-early-warnings">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <h2 className="text-lg font-bold text-slate-100">Academic Early Warnings</h2>
           <span className="text-xs font-mono px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30 font-bold">
             {activeWarnings.length} Active
           </span>
+          {riskAssessment?.riskLevel && (
+            <span
+              className={`text-xs font-mono font-bold px-2.5 py-0.5 rounded border ${
+                riskAssessment.riskLevel === 'HIGH'
+                  ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                  : riskAssessment.riskLevel === 'MEDIUM'
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                  : riskAssessment.riskLevel === 'LOW'
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                  : 'bg-blue-500/20 text-blue-300 border-blue-500/40'
+              }`}
+            >
+              Predicted Risk: {riskAssessment.riskLevel}
+              {riskAssessment.riskScore !== null && riskAssessment.riskScore !== undefined ? ` (${riskAssessment.riskScore}/100)` : ''}
+            </span>
+          )}
         </div>
         <span className="text-xs text-slate-400">
           Last evaluated: {riskAssessment?.evaluatedAt ? new Date(riskAssessment.evaluatedAt).toLocaleDateString() : 'Recent'}
         </span>
       </div>
+
+      {visibleActiveWarnings.length === 0 && acknowledgedWarnings.length === 0 && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 text-xs text-slate-300">
+          Current calculated risk level is <strong className="text-amber-200">{riskAssessment?.riskLevel}</strong>. Monitor class attendance and upcoming assignments to maintain good academic standing.
+        </div>
+      )}
 
       <div className="grid gap-2.5">
         {visibleActiveWarnings.map((warning) => {

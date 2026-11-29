@@ -69,7 +69,23 @@ export const StudentDashboard = () => {
           <h1 className="text-2xl font-black text-slate-100 tracking-tight">Student Portal</h1>
           <p className="text-xs text-slate-400 mt-1">Welcome, {user.fullName}</p>
         </div>
-        <RoleBadge role={user.role} />
+        <div className="flex flex-wrap items-center gap-2.5">
+          {riskAssessment?.riskLevel && riskAssessment.riskLevel !== 'NOT_EVALUATED' && riskAssessment.riskLevel !== 'INSUFFICIENT_DATA' && (
+            <span
+              className={`text-xs font-mono font-bold px-3 py-1 rounded-lg border ${
+                riskAssessment.riskLevel === 'HIGH'
+                  ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                  : riskAssessment.riskLevel === 'MEDIUM'
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                  : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+              }`}
+            >
+              Predicted Risk: {riskAssessment.riskLevel}
+              {riskAssessment.riskScore !== null && riskAssessment.riskScore !== undefined ? ` (${riskAssessment.riskScore}/100)` : ''}
+            </span>
+          )}
+          <RoleBadge role={user.role} />
+        </div>
       </div>
 
       {/* 1. Academic Early Warning Section (Top Priority) */}

@@ -94,6 +94,12 @@ export const runRiskDataSeed = async () => {
     status: 'ACTIVE'
   });
 
+  // Clean synthetic attendance sessions, records, assessments, results for RISK_ALPHA and RISK_BETA to ensure exact reproducible fixture state
+  await AttendanceRecord.deleteMany({ institutionId: { $in: [instA._id, instB._id] } });
+  await AttendanceSession.deleteMany({ institutionId: { $in: [instA._id, instB._id] } });
+  await AssessmentResult.deleteMany({ institutionId: { $in: [instA._id, instB._id] } });
+  await Assessment.deleteMany({ institutionId: { $in: [instA._id, instB._id] } });
+
   // Institution Admins
   const adminA = await getOrCreate(User, { email: 'admin@alpha.risk.edutrust.local' }, {
     fullName: 'Alpha Risk Institution Admin',
