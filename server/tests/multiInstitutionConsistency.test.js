@@ -84,11 +84,11 @@ test('Multi-Institution Consistency and Deterministic Term Resolution Test Suite
   });
 
   await t.test('Scenario 7: Zero Classes Produce null Attendance in Risk Features', async () => {
-    const alice = await User.findOne({ email: 'alice@abc.edu' }).lean();
-    const enrollment = await resolveStudentActiveEnrollment(alice._id, abcInst._id);
+    const zeroStudent = await User.findOne({ email: 'bob@abc.edu' }).lean();
+    const enrollment = await resolveStudentActiveEnrollment(zeroStudent._id, abcInst._id);
     const features = await extractStudentRiskFeatures({
       institutionId: abcInst._id,
-      studentId: alice._id,
+      studentId: zeroStudent._id,
       enrollment
     });
 
@@ -104,11 +104,11 @@ test('Multi-Institution Consistency and Deterministic Term Resolution Test Suite
   });
 
   await t.test('Scenario 8: No False Subject Attendance Shortage Warnings for Zero Classes', async () => {
-    const alice = await User.findOne({ email: 'alice@abc.edu' }).lean();
-    const enrollment = await resolveStudentActiveEnrollment(alice._id, abcInst._id);
+    const zeroStudent = await User.findOne({ email: 'bob@abc.edu' }).lean();
+    const enrollment = await resolveStudentActiveEnrollment(zeroStudent._id, abcInst._id);
     const features = await extractStudentRiskFeatures({
       institutionId: abcInst._id,
-      studentId: alice._id,
+      studentId: zeroStudent._id,
       enrollment
     });
     const hybrid = await evaluateHybridRisk(features);
@@ -119,7 +119,7 @@ test('Multi-Institution Consistency and Deterministic Term Resolution Test Suite
     const warnings = await evaluateAndSyncWarnings({
       _id: new mongoose.Types.ObjectId(),
       institutionId: abcInst._id,
-      studentId: alice._id,
+      studentId: zeroStudent._id,
       semesterId: enrollment.semesterId,
       attendance: {
         overallPercentage: features.overallAttendance?.percentage,
