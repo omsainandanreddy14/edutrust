@@ -56,9 +56,9 @@ export const StudentDashboard = () => {
   if (!user) return null;
 
   const futureFeatures = [
-    { name: 'Academic Records', desc: 'Module 3: Complete semester transcript & grades', icon: FileText },
-    { name: 'Attendance Ledger', desc: 'Module 6: Verified attendance logs with provenance', icon: ShieldCheck },
-    { name: 'Certificates & Credentials', desc: 'Module 5: Cryptographically verifiable certificates', icon: Award }
+    { name: 'Cryptographic Certificates', desc: 'Module 5: Tamper-evident verifiable graduation certificates', icon: Award },
+    { name: 'Blockchain Provenance', desc: 'Module 5: Decentralized academic record verification', icon: ShieldCheck },
+    { name: 'Internship & Career Portal', desc: 'Integrated institutional placement & career tracking', icon: Sparkles }
   ];
 
   return (

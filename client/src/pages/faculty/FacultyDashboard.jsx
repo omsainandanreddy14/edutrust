@@ -29,9 +29,9 @@ export const FacultyDashboard = () => {
   if (!user) return null;
 
   const futureModules = [
-    { name: 'Student Academic Records', desc: 'Module 3: View & log student grade records', icon: FileCheck },
-    { name: 'Attendance Capture', desc: 'Module 6: Offline-first class attendance records', icon: Activity },
-    { name: 'Continuous Assessments', desc: 'Module 3: Midterms & assignment provenance', icon: BookOpen }
+    { name: 'Offline Sync Mode', desc: 'Module 6: Offline-first attendance sync when disconnected', icon: Activity },
+    { name: 'Automated Timetable Optimizer', desc: 'AI-assisted schedule conflict resolution', icon: Sparkles },
+    { name: 'Cryptographic Provenance', desc: 'Cryptographic tamper-evidence for historical grades', icon: ShieldCheck }
   ];
 
   return (
@@ -86,9 +86,31 @@ export const FacultyDashboard = () => {
       {/* At-Risk Students Requiring Attention */}
       <AtRiskStudents />
 
-      {/* Reserved Future EduTrust Modules */}
+      {/* Current Teaching Allocation */}
       <Card title="Current teaching allocation" subtitle="Students are limited to your assigned sections">
-        {allocation.assignments.length === 0 ? <p className="text-sm text-slate-400">No subject allocations are active yet.</p> : <div className="grid gap-2">{allocation.assignments.map((assignment) => <div key={assignment._id} className="flex items-center justify-between border-b border-slate-800 py-2 text-sm"><span>{assignment.subjectId?.code} — {assignment.subjectId?.name}</span><span className="text-slate-400">{assignment.sectionId?.code} · {allocation.enrollments.filter((enrollment) => enrollment.sectionId?.toString() === assignment.sectionId?._id?.toString()).length} students</span></div>)}</div>}
+        {allocation.assignments.length === 0 ? (
+          <p className="text-sm text-slate-400">No subject allocations are active yet.</p>
+        ) : (
+          <div className="grid gap-2">
+            {allocation.assignments.map((assignment) => {
+              const targetSecId = (assignment.sectionId?._id || assignment.sectionId)?.toString();
+              const uniqueStudents = new Set(
+                allocation.enrollments
+                  .filter((e) => (e.sectionId?._id || e.sectionId)?.toString() === targetSecId)
+                  .map((e) => (e.studentId?._id || e.studentId)?.toString())
+                  .filter(Boolean)
+              );
+              return (
+                <div key={assignment._id} className="flex items-center justify-between border-b border-slate-800 py-2 text-sm">
+                  <span>{assignment.subjectId?.code} — {assignment.subjectId?.name}</span>
+                  <span className="text-slate-400 font-mono text-xs">
+                    {assignment.sectionId?.name || assignment.sectionId?.code || 'Section'} · {uniqueStudents.size} students
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </Card>
 
       <div>

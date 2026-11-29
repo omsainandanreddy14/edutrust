@@ -180,7 +180,7 @@ export const evaluateAndSyncWarnings = async (riskAssessment) => {
 
     // 3. SUBJECT_ATTENDANCE_SHORTAGE
     for (const sub of subjectBreakdown) {
-      if (sub.percentage < 75) {
+      if (typeof sub.percentage === 'number' && sub.percentage < 75 && (sub.totalClasses || 0) > 0) {
         const subRec = calculateAttendanceRecovery({
           totalClasses: sub.totalClasses,
           attendedClasses: sub.attendedClasses,

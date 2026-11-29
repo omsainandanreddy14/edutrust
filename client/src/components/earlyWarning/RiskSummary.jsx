@@ -54,7 +54,14 @@ export const RiskSummary = () => {
     (riskDist.HIGH || 0) + (riskDist.MEDIUM || 0) + (riskDist.LOW || 0) + (riskDist.INSUFFICIENT_DATA || 0)
   );
 
-  const pct = (val) => totalEvaluated > 0 ? ((val / totalEvaluated) * 100).toFixed(1) : '0';
+  const totalEnrolled = riskStats?.summary?.totalEnrolled ?? totalEvaluated;
+  const totalEligible = riskStats?.summary?.totalEligible ?? totalEnrolled;
+  const notEvaluatedCount = riskStats?.summary?.notEvaluatedCount ?? Math.max(0, totalEligible - totalEvaluated);
+  const coveragePercentage = riskStats?.summary?.coveragePercentage ?? (
+    totalEligible > 0 ? Math.round((totalEvaluated / totalEligible) * 100) : (totalEvaluated > 0 ? 100 : 0)
+  );
+
+  const denominator = Math.max(totalEligible, totalEvaluated, 1);
 
   return (
     <Card
@@ -67,7 +74,7 @@ export const RiskSummary = () => {
           <div className="p-4 rounded-xl bg-slate-800/60 border border-slate-700/60">
             <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold block">Total Evaluated</span>
             <span className="text-2xl font-black text-slate-100 mt-1 block">{totalEvaluated}</span>
-            <span className="text-[11px] text-slate-400">Students monitored</span>
+            <span className="text-[11px] text-slate-400">{coveragePercentage}% of {totalEligible} eligible</span>
           </div>
 
           <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/20">
@@ -115,33 +122,42 @@ export const RiskSummary = () => {
         )}
 
         {/* Risk Distribution Visual Bar */}
-        {totalEvaluated > 0 && (
+        {(totalEligible > 0 || totalEvaluated > 0) && (
           <div className="space-y-2 pt-2 border-t border-slate-800/80">
             <div className="flex justify-between text-xs text-slate-400">
               <span>Risk Classification Breakdown</span>
-              <span>100% of enrolled students</span>
+              <span>
+                {coveragePercentage}% coverage ({totalEvaluated}/{totalEligible} eligible students)
+              </span>
             </div>
             <div className="w-full h-3 rounded-full bg-slate-800 overflow-hidden flex">
               <div
-                style={{ width: `${((riskDist.HIGH || 0) / totalEvaluated) * 100}%` }}
+                style={{ width: `${((riskDist.HIGH || 0) / denominator) * 100}%` }}
                 className="h-full bg-rose-500"
                 title={`High Risk: ${riskDist.HIGH || 0}`}
               />
               <div
-                style={{ width: `${((riskDist.MEDIUM || 0) / totalEvaluated) * 100}%` }}
+                style={{ width: `${((riskDist.MEDIUM || 0) / denominator) * 100}%` }}
                 className="h-full bg-amber-500"
                 title={`Medium Risk: ${riskDist.MEDIUM || 0}`}
               />
               <div
-                style={{ width: `${((riskDist.LOW || 0) / totalEvaluated) * 100}%` }}
+                style={{ width: `${((riskDist.LOW || 0) / denominator) * 100}%` }}
                 className="h-full bg-emerald-500"
                 title={`Low Risk: ${riskDist.LOW || 0}`}
               />
               <div
-                style={{ width: `${((riskDist.INSUFFICIENT_DATA || 0) / totalEvaluated) * 100}%` }}
+                style={{ width: `${((riskDist.INSUFFICIENT_DATA || 0) / denominator) * 100}%` }}
                 className="h-full bg-blue-500"
-                title={`Insufficient Data: ${riskDist.INSUFFICIENT_DATA || 0}`}
+                title={`Data Pending: ${riskDist.INSUFFICIENT_DATA || 0}`}
               />
+              {notEvaluatedCount > 0 && (
+                <div
+                  style={{ width: `${(notEvaluatedCount / denominator) * 100}%` }}
+                  className="h-full bg-slate-600"
+                  title={`Not Evaluated: ${notEvaluatedCount}`}
+                />
+              )}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 pt-1">
@@ -157,6 +173,11 @@ export const RiskSummary = () => {
               <span className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-blue-500" /> Data Pending ({riskDist.INSUFFICIENT_DATA || 0})
               </span>
+              {notEvaluatedCount > 0 && (
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-slate-500" /> Not Evaluated ({notEvaluatedCount})
+                </span>
+              )}
             </div>
           </div>
         )}

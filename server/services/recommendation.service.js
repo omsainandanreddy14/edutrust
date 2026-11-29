@@ -22,8 +22,10 @@ export const generateRecommendations = ({
     overallAtt = attendance.percentage;
   }
 
-  // Find lowest subject by percentage ascending
-  const sortedSubjects = [...(attendance.subjectBreakdown || [])].sort((a, b) => a.percentage - b.percentage);
+  // Find lowest subject with recorded classes by percentage ascending
+  const sortedSubjects = [...(attendance.subjectBreakdown || [])]
+    .filter(s => typeof s.percentage === 'number' && (s.totalClasses || 0) > 0)
+    .sort((a, b) => a.percentage - b.percentage);
   const lowestSubject = sortedSubjects.find(s => s.percentage < 75);
   const consecutiveAbsences = typeof attendance.consecutiveAbsences === 'number'
     ? attendance.consecutiveAbsences
@@ -68,14 +70,15 @@ export const generateRecommendations = ({
   }
 
   // 2. Subject-specific attendance recommendation (prioritize lowest subject)
-  if (lowestSubject || warningTypes.includes('SUBJECT_ATTENDANCE_SHORTAGE')) {
+  if (lowestSubject || (warningTypes.includes('SUBJECT_ATTENDANCE_SHORTAGE') && sortedSubjects.length > 0)) {
     const targetSub = lowestSubject || sortedSubjects[0];
     if (targetSub) {
+      const pctStr = typeof targetSub.percentage === 'number' ? `${targetSub.percentage.toFixed(1)}%` : 'N/A';
       recommendations.push({
         type: 'SUBJECT_FOCUS',
         category: 'SUBJECT',
         priority: 'MEDIUM',
-        text: `Focus specifically on ${targetSub.subjectName} (${targetSub.subjectCode}), where attendance is lowest at ${targetSub.percentage.toFixed(1)}%.`
+        text: `Focus specifically on ${targetSub.subjectName} (${targetSub.subjectCode}), where attendance is lowest at ${pctStr}.`
       });
     }
   }
@@ -130,8 +133,15 @@ export const generateRecommendations = ({
     });
   }
 
-  // 8. Insufficient data handling
-  if (riskLevel === 'INSUFFICIENT_DATA' || warningTypes.includes('INSUFFICIENT_DATA')) {
+  // 8. Insufficient data or un-evaluated state handling
+  const isNoData =
+    (overallAtt === null && avgMarks === null) ||
+    riskLevel === 'INSUFFICIENT_DATA' ||
+    riskLevel === 'NOT_EVALUATED' ||
+    warningTypes.includes('INSUFFICIENT_DATA') ||
+    (typeof attendance.totalClasses === 'number' && attendance.totalClasses < 3 && avgMarks === null && riskLevel !== 'HIGH' && riskLevel !== 'MEDIUM');
+
+  if (isNoData) {
     return [{
       type: 'DATA_COLLECTION',
       category: 'INFO',

@@ -487,9 +487,10 @@ const runTests = async () => {
     );
 
     // Case 29: Idempotent re-seeding check (running seed logic twice does not duplicate core entities)
-    const instCountBefore = await Institution.countDocuments();
-    const studentCountBefore = await User.countDocuments({ role: 'STUDENT' });
-    const enrollmentCountBefore = await StudentEnrollment.countDocuments();
+    const instCountBefore = await Institution.countDocuments({ code: { $in: ['RISK_ALPHA', 'RISK_BETA'] } });
+    const alphaBetaInstIds = (await Institution.find({ code: { $in: ['RISK_ALPHA', 'RISK_BETA'] } })).map(i => i._id);
+    const studentCountBefore = await User.countDocuments({ role: 'STUDENT', institutionId: { $in: alphaBetaInstIds } });
+    const enrollmentCountBefore = await StudentEnrollment.countDocuments({ institutionId: { $in: alphaBetaInstIds } });
     assert(
       instCountBefore === 2 && studentCountBefore === 100 && enrollmentCountBefore === 100,
       `Idempotency: Record counts verified before re-run (Institutions: ${instCountBefore}, Students: ${studentCountBefore}, Enrollments: ${enrollmentCountBefore})`

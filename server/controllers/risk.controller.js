@@ -7,6 +7,7 @@ import { extractStudentRiskFeatures } from '../services/riskFeature.service.js';
 import { evaluateRisk } from '../services/riskEngine.service.js';
 import { evaluateHybridRisk } from '../services/hybridRisk.service.js';
 import { evaluateAndSyncWarnings } from '../services/earlyWarning.service.js';
+import { resolveCurrentAcademicYear, resolveStudentActiveEnrollment } from '../utils/academicTerm.js';
 import { logAudit } from '../utils/auditLogger.js';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -63,12 +64,8 @@ const evaluateAndSaveStudent = async (studentId, req) => {
     throw fail(404, 'Student not found in your authorized institution');
   }
 
-  // 2. Fetch active enrollment
-  const enrollment = await StudentEnrollment.findOne({
-    studentId: studentObjectId,
-    institutionId: student.institutionId,
-    status: 'ACTIVE'
-  }).lean();
+  // 2. Fetch active enrollment (deterministic term resolution)
+  const enrollment = await resolveStudentActiveEnrollment(studentObjectId, student.institutionId);
 
   if (!enrollment) {
     throw fail(404, 'No active enrollment found for this student');
@@ -77,7 +74,8 @@ const evaluateAndSaveStudent = async (studentId, req) => {
   // 3. Faculty authorization check
   if (req.user.role === 'FACULTY') {
     const authorizedSections = await getFacultyAuthorizedSections(req.user.id, student.institutionId);
-    if (!authorizedSections.includes(String(enrollment.sectionId))) {
+    const studentSectionId = String(enrollment.sectionId?._id || enrollment.sectionId);
+    if (!authorizedSections.includes(studentSectionId)) {
       throw fail(403, 'Faculty is not assigned to teach this student\'s section');
     }
   }
@@ -104,11 +102,11 @@ const evaluateAndSaveStudent = async (studentId, req) => {
         institutionId: student.institutionId,
         studentId: studentObjectId,
         enrollmentId: enrollment._id,
-        departmentId: enrollment.departmentId,
-        programId: enrollment.programId,
-        academicYearId: enrollment.academicYearId,
-        semesterId: enrollment.semesterId,
-        sectionId: enrollment.sectionId,
+        departmentId: enrollment.departmentId?._id || enrollment.departmentId,
+        programId: enrollment.programId?._id || enrollment.programId,
+        academicYearId: enrollment.academicYearId?._id || enrollment.academicYearId,
+        semesterId: enrollment.semesterId?._id || enrollment.semesterId,
+        sectionId: enrollment.sectionId?._id || enrollment.sectionId,
         overallAttendance: features.overallAttendance,
         subjectWiseAttendance: features.subjectWiseAttendance,
         lowestSubjectAttendance: features.lowestSubjectAttendance,
@@ -199,6 +197,11 @@ const evaluateAndSaveStudent = async (studentId, req) => {
  */
 const formatRiskResponse = (riskDoc, studentDoc = null) => {
   const student = studentDoc || riskDoc.studentId;
+  const totalClasses = riskDoc.overallAttendance?.totalClasses ?? 0;
+  const overallAtt = typeof riskDoc.overallAttendance?.percentage === 'number'
+    ? riskDoc.overallAttendance.percentage
+    : (typeof riskDoc.overallAttendance === 'number' ? riskDoc.overallAttendance : (totalClasses > 0 ? 0 : null));
+
   return {
     _id: riskDoc._id,
     studentId: student?._id || riskDoc.studentId,
@@ -208,32 +211,42 @@ const formatRiskResponse = (riskDoc, studentDoc = null) => {
     institutionId: riskDoc.institutionId,
     department: riskDoc.departmentId,
     section: riskDoc.sectionId,
-    overallAttendance: riskDoc.overallAttendance?.percentage ?? 0,
-    totalClasses: riskDoc.overallAttendance?.totalClasses ?? 0,
+    overallAttendance: overallAtt,
+    totalClasses: totalClasses,
     attendedClasses: riskDoc.overallAttendance?.attendedClasses ?? 0,
-    lowestSubjectAttendance: riskDoc.lowestSubjectAttendance ?? 0,
+    lowestSubjectAttendance: typeof riskDoc.lowestSubjectAttendance === 'number'
+      ? riskDoc.lowestSubjectAttendance
+      : (totalClasses > 0 ? 0 : null),
     consecutiveAbsences: riskDoc.consecutiveAbsences?.currentStreak ?? 0,
     maxConsecutiveAbsences: riskDoc.consecutiveAbsences?.maxStreak ?? 0,
     attendanceDecline: riskDoc.attendanceTrend?.declinePercentagePoints ?? 0,
     attendanceTrend: riskDoc.attendanceTrend?.trend ?? 'INSUFFICIENT_DATA',
     averageMarks: riskDoc.academicPerformance?.averageMarks ?? null,
-    riskScore: riskDoc.riskLevel === 'INSUFFICIENT_DATA' ? null : riskDoc.riskScore,
+    riskScore: (riskDoc.riskLevel === 'INSUFFICIENT_DATA' || riskDoc.riskLevel === 'NOT_EVALUATED') ? null : riskDoc.riskScore,
     riskLevel: riskDoc.riskLevel,
     predictionMethod: riskDoc.predictionMethod || 'RULE_BASED',
     ruleVersion: riskDoc.ruleVersion || '1.0.0',
     riskReasons: riskDoc.riskReasons || [],
     triggeredRules: riskDoc.triggeredRules || [],
-    subjectWiseAttendance: riskDoc.subjectWiseAttendance || [],
+    subjectWiseAttendance: (riskDoc.subjectWiseAttendance || []).map(s => ({
+      subjectId: s.subjectId,
+      subjectCode: s.subjectCode || 'SUB',
+      subjectName: s.subjectName || 'Subject',
+      totalClasses: s.totalClasses ?? 0,
+      attendedClasses: s.attendedClasses ?? 0,
+      percentage: typeof s.percentage === 'number' ? s.percentage : null,
+      belowThreshold: !!s.belowThreshold
+    })),
     academicPerformance: riskDoc.academicPerformance || {},
     attendanceRecovery: {
       targetAttendance: riskDoc.attendanceRecovery?.targetAttendance ?? 75,
-      classesRequired: riskDoc.attendanceRecovery?.classesRequired ?? 0,
-      currentAttendance: riskDoc.attendanceRecovery?.currentAttendance ?? null,
+      classesRequired: totalClasses > 0 ? (riskDoc.attendanceRecovery?.classesRequired ?? 0) : null,
+      currentAttendance: overallAtt,
       isAchievable: riskDoc.attendanceRecovery?.isAchievable ?? true,
       note: riskDoc.attendanceRecovery?.note || ''
     },
     recommendation: riskDoc.recommendation || '',
-    dataStatus: riskDoc.dataCompleteness?.status || 'SUFFICIENT',
+    dataStatus: riskDoc.dataCompleteness?.status || (totalClasses === 0 ? 'INSUFFICIENT' : 'SUFFICIENT'),
     evaluationTimestamp: riskDoc.evaluationTimestamp || riskDoc.updatedAt
   };
 };
@@ -383,7 +396,76 @@ export const getStudentsRiskList = async (req, res, next) => {
       StudentRisk.countDocuments(query)
     ]);
 
-    const formattedData = records.map(r => formatRiskResponse(r));
+    let formattedData = records.map(r => formatRiskResponse(r));
+
+    // For faculty view: ensure all students in assigned sections are visible even if pending evaluation
+    if (req.user.role === 'FACULTY' && (!req.query.riskLevel || req.query.riskLevel === 'ALL' || req.query.riskLevel === 'INSUFFICIENT_DATA')) {
+      const authorizedSections = await getFacultyAuthorizedSections(req.user.id, req.user.institutionId);
+      const currentYear = await resolveCurrentAcademicYear(req.user.institutionId);
+      const enrollQuery = {
+        institutionId: req.user.institutionId,
+        sectionId: { $in: authorizedSections },
+        status: 'ACTIVE'
+      };
+      if (currentYear) enrollQuery.academicYearId = currentYear._id;
+      let enrolled = await StudentEnrollment.find(enrollQuery)
+        .populate({ path: 'studentId', select: 'fullName email registrationNumber profilePhoto' })
+        .populate({ path: 'departmentId', select: 'name code' })
+        .populate({ path: 'sectionId', select: 'name code' })
+        .lean();
+
+      if (enrolled.length === 0 && currentYear) {
+        delete enrollQuery.academicYearId;
+        enrolled = await StudentEnrollment.find(enrollQuery)
+          .populate({ path: 'studentId', select: 'fullName email registrationNumber profilePhoto' })
+          .populate({ path: 'departmentId', select: 'name code' })
+          .populate({ path: 'sectionId', select: 'name code' })
+          .lean();
+      }
+
+      const existingStudentIds = new Set(formattedData.map(d => String(d.studentId?._id || d.studentId)));
+      const missingStudents = enrolled.filter(e => e.studentId && !existingStudentIds.has(String(e.studentId._id || e.studentId)));
+
+      const synthesized = missingStudents.map(e => ({
+        _id: e._id,
+        studentId: e.studentId?._id || e.studentId,
+        studentName: e.studentId?.fullName || 'Student',
+        studentEmail: e.studentId?.email || '',
+        registrationNumber: e.studentId?.registrationNumber || '',
+        institutionId: req.user.institutionId,
+        department: e.departmentId,
+        section: e.sectionId,
+        overallAttendance: null,
+        totalClasses: 0,
+        attendedClasses: 0,
+        lowestSubjectAttendance: null,
+        consecutiveAbsences: 0,
+        maxConsecutiveAbsences: 0,
+        attendanceDecline: 0,
+        attendanceTrend: 'INSUFFICIENT_DATA',
+        averageMarks: null,
+        riskScore: null,
+        riskLevel: 'INSUFFICIENT_DATA',
+        predictionMethod: 'RULE_BASED',
+        ruleVersion: '1.0.0',
+        riskReasons: ['Academic data collection in progress (minimum 3 sessions required)'],
+        triggeredRules: [],
+        subjectWiseAttendance: [],
+        academicPerformance: {},
+        attendanceRecovery: {
+          targetAttendance: 75,
+          classesRequired: null,
+          currentAttendance: null,
+          isAchievable: true,
+          note: 'No classes recorded yet'
+        },
+        recommendation: 'Academic data collection in progress.',
+        dataStatus: 'INSUFFICIENT',
+        evaluationTimestamp: e.updatedAt || e.createdAt
+      }));
+
+      formattedData = [...formattedData, ...synthesized];
+    }
 
     res.status(200).json({
       success: true,
@@ -391,8 +473,8 @@ export const getStudentsRiskList = async (req, res, next) => {
       pagination: {
         page,
         limit,
-        total,
-        totalPages: Math.ceil(total / limit)
+        total: Math.max(total, formattedData.length),
+        totalPages: Math.ceil(Math.max(total, formattedData.length) / limit)
       }
     });
   } catch (error) {
@@ -476,6 +558,35 @@ export const getRiskDashboard = async (req, res, next) => {
       query.semesterId = new mongoose.Types.ObjectId(req.query.semesterId);
     }
 
+    // Determine total eligible and enrolled students dynamically for the institution
+    const currentYear = await resolveCurrentAcademicYear(tenantScope.institutionId);
+    const enrollmentScope = { status: 'ACTIVE', ...tenantScope };
+    if (currentYear) {
+      enrollmentScope.academicYearId = currentYear._id;
+    }
+    if (req.user.role === 'FACULTY') {
+      const authorizedSections = await getFacultyAuthorizedSections(req.user.id, req.user.institutionId);
+      enrollmentScope.sectionId = { $in: authorizedSections };
+    }
+    if (req.query.departmentId && mongoose.Types.ObjectId.isValid(req.query.departmentId)) {
+      enrollmentScope.departmentId = new mongoose.Types.ObjectId(req.query.departmentId);
+    }
+    if (req.query.semesterId && mongoose.Types.ObjectId.isValid(req.query.semesterId)) {
+      enrollmentScope.semesterId = new mongoose.Types.ObjectId(req.query.semesterId);
+    }
+
+    let distinctEnrolledStudents = await StudentEnrollment.distinct('studentId', enrollmentScope);
+    let totalEnrolled = distinctEnrolledStudents.length;
+
+    if (totalEnrolled === 0 && currentYear) {
+      const fallbackScope = { ...enrollmentScope };
+      delete fallbackScope.academicYearId;
+      distinctEnrolledStudents = await StudentEnrollment.distinct('studentId', fallbackScope);
+      totalEnrolled = distinctEnrolledStudents.length;
+    }
+
+    const totalEligible = totalEnrolled;
+
     const [
       totalEvaluated,
       highRiskCount,
@@ -491,7 +602,7 @@ export const getRiskDashboard = async (req, res, next) => {
       StudentRisk.countDocuments({ ...query, riskLevel: 'LOW' }),
       StudentRisk.countDocuments({ ...query, riskLevel: 'INSUFFICIENT_DATA' }),
       StudentRisk.aggregate([
-        { $match: query },
+        { $match: { ...query, 'overallAttendance.percentage': { $ne: null } } },
         {
           $group: {
             _id: null,
@@ -523,6 +634,11 @@ export const getRiskDashboard = async (req, res, next) => {
         .lean()
     ]);
 
+    const notEvaluatedCount = Math.max(0, totalEligible - totalEvaluated);
+    const coveragePercentage = totalEligible > 0
+      ? Math.round((totalEvaluated / totalEligible) * 1000) / 10
+      : (totalEvaluated > 0 ? 100 : 0);
+
     const stats = overallStats[0] || {
       averageAttendance: 0,
       averageRiskScore: 0,
@@ -535,7 +651,11 @@ export const getRiskDashboard = async (req, res, next) => {
       success: true,
       data: {
         summary: {
+          totalEnrolled,
+          totalEligible,
           totalEvaluated,
+          notEvaluatedCount,
+          coveragePercentage,
           highRiskCount,
           mediumRiskCount,
           lowRiskCount,
@@ -547,13 +667,15 @@ export const getRiskDashboard = async (req, res, next) => {
           HIGH: highRiskCount,
           MEDIUM: mediumRiskCount,
           LOW: lowRiskCount,
-          INSUFFICIENT_DATA: insufficientDataCount
+          INSUFFICIENT_DATA: insufficientDataCount,
+          NOT_EVALUATED: notEvaluatedCount
         },
         riskLevelBreakdown: {
           HIGH: highRiskCount,
           MEDIUM: mediumRiskCount,
           LOW: lowRiskCount,
-          INSUFFICIENT_DATA: insufficientDataCount
+          INSUFFICIENT_DATA: insufficientDataCount,
+          NOT_EVALUATED: notEvaluatedCount
         },
         indicators: {
           attendanceShortageCount: stats.attendanceShortageCount || 0,

@@ -97,7 +97,7 @@ export const extractStudentRiskFeatures = async ({
     const subAbsent = records.filter(r => r.status === 'ABSENT').length;
     const subPercentage = subTotal > 0
       ? Math.round((subAttended / subTotal) * 10000) / 100
-      : (totalClasses > 0 ? 0 : null);
+      : null;
 
     const isBelow = subPercentage !== null && subPercentage < attendanceThreshold;
     if (isBelow) {
@@ -112,13 +112,13 @@ export const extractStudentRiskFeatures = async ({
 
     subjectWiseAttendance.push({
       subjectId: a.subjectId?._id || a.subjectId || null,
-      subjectCode: a.subjectCode,
-      subjectName: a.subjectName,
+      subjectCode: a.subjectCode || a.subjectId?.code || 'SUB',
+      subjectName: a.subjectName || a.subjectId?.name || 'Subject',
       facultyAssignmentId: a._id,
       totalClasses: subTotal,
       attendedClasses: subAttended,
       absentClasses: subAbsent,
-      percentage: subPercentage !== null ? subPercentage : 0,
+      percentage: subPercentage,
       belowThreshold: isBelow
     });
   });

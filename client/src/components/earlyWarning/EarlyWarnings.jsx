@@ -73,8 +73,16 @@ export const EarlyWarnings = ({
     );
   }
 
-  // Case 1: Insufficient data
-  if (riskAssessment?.riskLevel === 'INSUFFICIENT_DATA') {
+  // Case 1: Insufficient data or Not Evaluated or No sessions recorded
+  const isDataInsufficient =
+    !riskAssessment ||
+    riskAssessment.riskLevel === 'INSUFFICIENT_DATA' ||
+    riskAssessment.riskLevel === 'NOT_EVALUATED' ||
+    riskAssessment.dataStatus === 'INSUFFICIENT' ||
+    (riskAssessment.attendance?.totalClasses !== undefined && riskAssessment.attendance.totalClasses < 3) ||
+    warnings.some(w => w.warningType === 'INSUFFICIENT_DATA');
+
+  if (isDataInsufficient) {
     return (
       <div className="rounded-xl border border-blue-500/30 bg-blue-950/20 p-5 space-y-3">
         <div className="flex items-start gap-3">
@@ -98,8 +106,13 @@ export const EarlyWarnings = ({
     );
   }
 
-  // Case 2: Positive on-track state (0 active warnings and valid data)
-  if (activeWarnings.length === 0 && acknowledgedWarnings.length === 0) {
+  // Case 2: Positive on-track state (0 active warnings and valid data with at least 3 sessions)
+  if (
+    activeWarnings.length === 0 &&
+    acknowledgedWarnings.length === 0 &&
+    riskAssessment?.riskLevel === 'LOW' &&
+    (riskAssessment.attendance?.totalClasses ?? 0) >= 3
+  ) {
     return (
       <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-5 space-y-2">
         <div className="flex items-start gap-3">

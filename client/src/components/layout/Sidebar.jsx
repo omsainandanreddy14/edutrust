@@ -100,10 +100,9 @@ export const Sidebar = () => {
   ];
 
   const adminFutureNav = [
-    { label: 'Academic Records', icon: FileCheck },
-    { label: 'Verification', icon: ShieldAlert },
-    { label: 'Conflicts', icon: GitCompare },
-    { label: 'Analytics', icon: TrendingUp }
+    { label: 'Cryptographic Verification', icon: ShieldAlert },
+    { label: 'Schedule Conflicts AI', icon: GitCompare },
+    { label: 'Predictive Analytics', icon: TrendingUp }
   ];
 
   const facultyNav = [
@@ -121,12 +120,8 @@ export const Sidebar = () => {
   ];
 
   const facultyFutureNav = [
-    { label: 'Academic Records', icon: FileCheck },
-    { label: 'Attendance', icon: Activity },
-    { label: 'Assessments', icon: BookOpen },
-    { label: 'Offline Sync', icon: Layers },
-    { label: 'Conflicts', icon: GitCompare },
-    { label: 'Risk Analysis', icon: TrendingUp }
+    { label: 'Offline Sync Capture', icon: Layers },
+    { label: 'Timetable Conflicts', icon: GitCompare }
   ];
 
   const studentNav = [
@@ -144,11 +139,8 @@ export const Sidebar = () => {
   ];
 
   const studentFutureNav = [
-    { label: 'Academic Records', icon: FileCheck },
-    { label: 'Attendance', icon: Activity },
-    { label: 'Assessments', icon: BookOpen },
-    { label: 'Certificates', icon: Award },
-    { label: 'Risk Information', icon: Sparkles }
+    { label: 'Blockchain Certificates', icon: Award },
+    { label: 'Credential Provenance', icon: Sparkles }
   ];
 
   let currentNav = [];

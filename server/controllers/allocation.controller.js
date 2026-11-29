@@ -9,6 +9,7 @@ import { User } from '../models/User.js';
 import { FacultyAssignment } from '../models/FacultyAssignment.js';
 import { StudentEnrollment } from '../models/StudentEnrollment.js';
 import { Institution } from '../models/Institution.js';
+import { resolveCurrentAcademicYear } from '../utils/academicTerm.js';
 import xlsx from 'xlsx';
 import { logAudit } from '../utils/auditLogger.js';
 
@@ -571,12 +572,90 @@ export const myAllocation = async (req, res, next) => {
   try {
     const institutionId = req.user.institutionId;
     if (req.user.role === 'FACULTY') {
-      const assignments = await FacultyAssignment.find({ institutionId, facultyId: req.user.id, status: 'ACTIVE', subjectId: { $ne: null } }).populate('subjectId', 'name code type').populate('sectionId', 'name code').lean();
-      const enrollments = await StudentEnrollment.find({ institutionId, sectionId: { $in: assignments.map((item) => item.sectionId._id) }, status: 'ACTIVE' }).populate('studentId', 'fullName email').lean();
+      const currentYear = await resolveCurrentAcademicYear(institutionId);
+      const query = { institutionId, facultyId: req.user.id, status: 'ACTIVE', subjectId: { $ne: null } };
+      if (currentYear) {
+        query.academicYearId = currentYear._id;
+      }
+      let assignments = await FacultyAssignment.find(query)
+        .populate('subjectId', 'name code type')
+        .populate('sectionId', 'name code')
+        .lean();
+
+      if (assignments.length === 0) {
+        assignments = await FacultyAssignment.find({ institutionId, facultyId: req.user.id, status: 'ACTIVE', subjectId: { $ne: null } })
+          .populate('subjectId', 'name code type')
+          .populate('sectionId', 'name code')
+          .lean();
+      }
+
+      const sectionIds = [...new Set(assignments.map(item => item.sectionId?._id?.toString()).filter(Boolean))];
+      const enrollmentsQuery = {
+        institutionId,
+        sectionId: { $in: sectionIds },
+        status: 'ACTIVE'
+      };
+      if (currentYear) {
+        enrollmentsQuery.academicYearId = currentYear._id;
+      }
+      let enrollments = await StudentEnrollment.find(enrollmentsQuery)
+        .populate('studentId', 'fullName email')
+        .lean();
+
+      if (enrollments.length === 0 && sectionIds.length > 0) {
+        enrollments = await StudentEnrollment.find({ institutionId, sectionId: { $in: sectionIds }, status: 'ACTIVE' })
+          .populate('studentId', 'fullName email')
+          .lean();
+      }
+
       return res.json({ success: true, data: { assignments, enrollments } });
     }
-    const enrollments = await StudentEnrollment.find({ institutionId, studentId: req.user.id, status: 'ACTIVE' }).populate('programId', 'name code').populate('academicYearId', 'name').populate('semesterId', 'name').populate('sectionId', 'name code').lean();
-    const assignments = await FacultyAssignment.find({ institutionId, sectionId: { $in: enrollments.map((item) => item.sectionId._id) }, status: 'ACTIVE', subjectId: { $ne: null } }).populate('subjectId', 'name code type').populate('facultyId', 'fullName email').lean();
+
+    const currentYear = await resolveCurrentAcademicYear(institutionId);
+    let enrollments = await StudentEnrollment.find({ institutionId, studentId: req.user.id, status: 'ACTIVE' })
+      .populate('programId', 'name code')
+      .populate('academicYearId', 'name isCurrent startDate')
+      .populate('semesterId', 'name semesterNumber')
+      .populate('sectionId', 'name code')
+      .lean();
+
+    enrollments.sort((a, b) => {
+      const aCurrent = a.academicYearId?.isCurrent ? 1 : 0;
+      const bCurrent = b.academicYearId?.isCurrent ? 1 : 0;
+      if (aCurrent !== bCurrent) return bCurrent - aCurrent;
+      const dateA = a.academicYearId?.startDate ? new Date(a.academicYearId.startDate).getTime() : 0;
+      const dateB = b.academicYearId?.startDate ? new Date(b.academicYearId.startDate).getTime() : 0;
+      return dateB - dateA;
+    });
+
+    const activeEnrollment = enrollments[0];
+    const sectionIds = activeEnrollment ? [activeEnrollment.sectionId?._id] : enrollments.map(item => item.sectionId?._id).filter(Boolean);
+    const assignQuery = {
+      institutionId,
+      sectionId: { $in: sectionIds },
+      status: 'ACTIVE',
+      subjectId: { $ne: null }
+    };
+    if (activeEnrollment?.academicYearId?._id) {
+      assignQuery.academicYearId = activeEnrollment.academicYearId._id;
+    }
+    let assignments = await FacultyAssignment.find(assignQuery)
+      .populate('subjectId', 'name code type')
+      .populate('facultyId', 'fullName email')
+      .lean();
+
+    if (assignments.length === 0 && sectionIds.length > 0) {
+      assignments = await FacultyAssignment.find({
+        institutionId,
+        sectionId: { $in: sectionIds },
+        status: 'ACTIVE',
+        subjectId: { $ne: null }
+      })
+        .populate('subjectId', 'name code type')
+        .populate('facultyId', 'fullName email')
+        .lean();
+    }
+
     res.json({ success: true, data: { enrollments, assignments } });
   } catch (error) { next(error); }
 };

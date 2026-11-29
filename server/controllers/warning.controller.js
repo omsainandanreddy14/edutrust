@@ -52,20 +52,24 @@ export const getMyWarnings = async (req, res, next) => {
     const latestRisk = await StudentRisk.findOne({
       studentId,
       institutionId
-    }).sort({ evaluatedAt: -1 }).lean();
+    }).sort({ evaluationTimestamp: -1, updatedAt: -1 }).lean();
 
     const activeWarningTypes = result.warnings
       .filter(w => w.status !== 'RESOLVED')
       .map(w => w.warningType);
 
+    const riskLevel = latestRisk
+      ? (latestRisk.riskLevel || latestRisk.risk?.level || 'LOW')
+      : 'NOT_EVALUATED';
+
     const overallAttPct = latestRisk?.overallAttendance?.percentage ?? (typeof latestRisk?.overallAttendance === 'number' ? latestRisk.overallAttendance : null);
     const recommendations = generateRecommendations({
-      riskLevel: latestRisk?.riskLevel || latestRisk?.risk?.level || 'LOW',
+      riskLevel,
       attendance: {
         overallPercentage: overallAttPct,
         totalClasses: latestRisk?.overallAttendance?.totalClasses ?? 0,
         attendedClasses: latestRisk?.overallAttendance?.attendedClasses ?? 0,
-        trend: latestRisk?.attendanceTrend?.trend ?? 'STABLE',
+        trend: latestRisk?.attendanceTrend?.trend ?? 'INSUFFICIENT_DATA',
         consecutiveAbsences: latestRisk?.consecutiveAbsences?.currentStreak ?? 0,
         subjectBreakdown: latestRisk?.subjectWiseAttendance || [],
         recoveryCalculation: latestRisk?.attendanceRecovery || {}
@@ -84,10 +88,10 @@ export const getMyWarnings = async (req, res, next) => {
       data: result.warnings,
       recommendations,
       riskAssessment: latestRisk ? {
-        riskLevel: latestRisk.riskLevel || latestRisk.risk?.level || 'LOW',
-        riskScore: (latestRisk.riskLevel === 'INSUFFICIENT_DATA' || latestRisk.risk?.level === 'INSUFFICIENT_DATA')
+        riskLevel,
+        riskScore: (riskLevel === 'INSUFFICIENT_DATA' || riskLevel === 'NOT_EVALUATED')
           ? null
-          : (latestRisk.riskScore ?? latestRisk.risk?.score ?? 0),
+          : (latestRisk.riskScore ?? latestRisk.risk?.score ?? null),
         reasons: latestRisk.riskReasons || latestRisk.risk?.reasons || [],
         evaluatedAt: latestRisk.evaluatedAt || latestRisk.evaluationTimestamp || latestRisk.updatedAt,
         attendance: {
@@ -108,9 +112,9 @@ export const getMyWarnings = async (req, res, next) => {
             subjectId: s.subjectId,
             subjectCode: s.subjectCode,
             subjectName: s.subjectName,
-            totalClasses: s.totalClasses,
-            attendedClasses: s.attendedClasses,
-            percentage: s.percentage
+            totalClasses: s.totalClasses ?? 0,
+            attendedClasses: s.attendedClasses ?? 0,
+            percentage: typeof s.percentage === 'number' ? s.percentage : null
           })),
           recoveryCalculation: latestRisk.attendanceRecovery
         },
@@ -123,7 +127,33 @@ export const getMyWarnings = async (req, res, next) => {
             totalAssessments: s.totalAssessments
           }))
         }
-      } : null,
+      } : {
+        riskLevel: 'NOT_EVALUATED',
+        riskScore: null,
+        reasons: ['No risk evaluation has been performed for this student yet.'],
+        evaluatedAt: null,
+        attendance: {
+          overallPercentage: null,
+          totalClasses: 0,
+          attendedClasses: 0,
+          trend: 'INSUFFICIENT_DATA',
+          weeklyHistory: [],
+          consecutiveAbsences: 0,
+          declinePercentagePoints: 0,
+          subjectBreakdown: [],
+          recoveryCalculation: {
+            targetAttendance: 75,
+            classesRequired: null,
+            currentAttendance: null,
+            isAchievable: true,
+            note: 'No attendance records recorded yet.'
+          }
+        },
+        academic: {
+          normalizedAverage: null,
+          subjectPerformance: []
+        }
+      },
       pagination: result.pagination,
       meta: result.meta
     });

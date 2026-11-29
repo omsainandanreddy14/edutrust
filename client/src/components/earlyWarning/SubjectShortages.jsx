@@ -1,6 +1,6 @@
 import React from 'react';
 import { Card } from '../common/Card';
-import { BookOpen, AlertTriangle, CheckCircle } from 'lucide-react';
+import { BookOpen, AlertTriangle, CheckCircle, Info } from 'lucide-react';
 
 export const SubjectShortages = ({ subjects = [] }) => {
   if (!subjects || subjects.length === 0) {
@@ -15,8 +15,11 @@ export const SubjectShortages = ({ subjects = [] }) => {
     <Card title="Subject Attendance Breakdown" subtitle="Real-time class participation against the 75% institutional threshold">
       <div className="space-y-4">
         {subjects.map((sub, idx) => {
-          const isShortage = sub.percentage < 75;
-          const progressColor = sub.percentage >= 75
+          const hasSessions = (sub.totalClasses || 0) > 0 && typeof sub.percentage === 'number';
+          const isShortage = hasSessions && sub.percentage < 75;
+          const progressColor = !hasSessions
+            ? 'bg-slate-700'
+            : sub.percentage >= 75
             ? 'bg-emerald-500'
             : sub.percentage >= 65
             ? 'bg-amber-500'
@@ -34,14 +37,18 @@ export const SubjectShortages = ({ subjects = [] }) => {
 
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-slate-400">
-                    {sub.attendedClasses} / {sub.totalClasses} attended
+                    {hasSessions
+                      ? `${sub.attendedClasses || 0} / ${sub.totalClasses} attended`
+                      : '0 sessions recorded'}
                   </span>
                   <span className={`text-xs font-bold font-mono px-2 py-0.5 rounded border ${
-                    isShortage
+                    !hasSessions
+                      ? 'bg-blue-500/10 text-blue-300 border-blue-500/20'
+                      : isShortage
                       ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
                       : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
                   }`}>
-                    {sub.percentage.toFixed(1)}%
+                    {hasSessions ? `${sub.percentage.toFixed(1)}%` : 'N/A'}
                   </span>
                 </div>
               </div>
@@ -50,7 +57,7 @@ export const SubjectShortages = ({ subjects = [] }) => {
               <div className="relative w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
                 <div
                   className={`h-full rounded-full transition-all duration-500 ${progressColor}`}
-                  style={{ width: `${Math.min(100, Math.max(0, sub.percentage))}%` }}
+                  style={{ width: `${hasSessions ? Math.min(100, Math.max(0, sub.percentage)) : 0}%` }}
                 />
                 {/* 75% threshold guide line */}
                 <div
@@ -60,20 +67,12 @@ export const SubjectShortages = ({ subjects = [] }) => {
                 />
               </div>
 
-              <div className="flex items-center justify-between text-[11px] text-slate-400">
-                <span>Required: 75.0%</span>
-                {isShortage ? (
-                  <span className="text-rose-400 font-medium flex items-center gap-1">
-                    <AlertTriangle className="w-3 h-3" />
-                    Attendance Shortage
-                  </span>
-                ) : (
-                  <span className="text-emerald-400 font-medium flex items-center gap-1">
-                    <CheckCircle className="w-3 h-3" />
-                    Eligible
-                  </span>
-                )}
-              </div>
+              {isShortage && (
+                <div className="flex items-center gap-1.5 text-[11px] text-rose-400 font-medium pt-0.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>Below 75% mandatory threshold. Priority attendance required.</span>
+                </div>
+              )}
             </div>
           );
         })}
