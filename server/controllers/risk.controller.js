@@ -496,14 +496,32 @@ export const getStudentRiskDetails = async (req, res, next) => {
     }
 
     const tenantScope = getTenantScope(req);
-    let riskDoc = await StudentRisk.findOne({
-      studentId: studentObjectId,
-      ...(tenantScope.institutionId ? { institutionId: tenantScope.institutionId } : {})
-    })
-      .populate({ path: 'studentId', select: 'fullName email registrationNumber profilePhoto' })
-      .populate({ path: 'departmentId', select: 'name code' })
-      .populate({ path: 'sectionId', select: 'name code' })
-      .lean();
+    const activeEnrollment = await resolveStudentActiveEnrollment(studentObjectId, tenantScope.institutionId);
+
+    let riskDoc = null;
+    if (activeEnrollment?.semesterId) {
+      riskDoc = await StudentRisk.findOne({
+        studentId: studentObjectId,
+        semesterId: activeEnrollment.semesterId,
+        ...(tenantScope.institutionId ? { institutionId: tenantScope.institutionId } : {})
+      })
+        .populate({ path: 'studentId', select: 'fullName email registrationNumber profilePhoto' })
+        .populate({ path: 'departmentId', select: 'name code' })
+        .populate({ path: 'sectionId', select: 'name code' })
+        .lean();
+    }
+
+    if (!riskDoc) {
+      riskDoc = await StudentRisk.findOne({
+        studentId: studentObjectId,
+        ...(tenantScope.institutionId ? { institutionId: tenantScope.institutionId } : {})
+      })
+        .sort({ evaluationTimestamp: -1, updatedAt: -1 })
+        .populate({ path: 'studentId', select: 'fullName email registrationNumber profilePhoto' })
+        .populate({ path: 'departmentId', select: 'name code' })
+        .populate({ path: 'sectionId', select: 'name code' })
+        .lean();
+    }
 
     // If not found yet, auto-evaluate if student exists
     if (!riskDoc) {

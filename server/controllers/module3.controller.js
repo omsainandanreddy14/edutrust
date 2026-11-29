@@ -11,6 +11,7 @@ import { logAudit } from '../utils/auditLogger.js';
 import { captureAcademicRecordRevision } from '../services/academicRecordIntegrity.js';
 import { createOrGetAnchor } from '../services/academicRecordAnchoring.js';
 import { recalculateBatchStudents, recalculateStudentRiskAndWarnings } from '../services/riskRecalculation.service.js';
+import { resolveCurrentAcademicYear } from '../utils/academicTerm.js';
 
 const models = { sessions: AttendanceSession, records: AttendanceRecord, assessments: Assessment, results: AssessmentResult, participation: Participation };
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -113,6 +114,14 @@ async function enrollment(id, req) {
 async function authorizedAssignments(req) {
   const query = { ...tenantQuery(req), status: 'ACTIVE' };
   if (req.user.role === 'FACULTY') query.facultyId = req.user.id;
+  if (!req.query?.academicYearId) {
+    const currentYear = await resolveCurrentAcademicYear(query.institutionId || req.user.institutionId);
+    if (currentYear) {
+      query.academicYearId = currentYear._id;
+    }
+  } else if (mongoose.Types.ObjectId.isValid(req.query.academicYearId)) {
+    query.academicYearId = new mongoose.Types.ObjectId(req.query.academicYearId);
+  }
   return FacultyAssignment.find(query)
     .populate({ path: 'sectionId', select: 'name code' })
     .lean();
@@ -613,14 +622,14 @@ export const saveAttendanceRecords = async (req, res, next) => {
     try {
       const studentIds = Array.from(new Set(eligible.map(e => e.studentId?.toString()).filter(Boolean)));
       if (studentIds.length > 0) {
-        recalculateBatchStudents({
+        await recalculateBatchStudents({
           institutionId: a.institutionId,
           studentIds,
           semesterId: a.semesterId
-        }).catch(err => console.error('[Auto-Recalculation Error on Attendance Save]:', err.message));
+        });
       }
     } catch (recalcErr) {
-      console.error('[Recalculation Trigger Error]:', recalcErr.message);
+      console.error('[Recalculation Trigger Error on Attendance Save]:', recalcErr.message);
     }
     res.status(201).json({ success: true, data: docs });
   } catch (e) {
@@ -878,10 +887,11 @@ export const publish = async (req, res, next) => {
           const studentEnrollments = await StudentEnrollment.find({ _id: { $in: enrollments } }).select('studentId semesterId').lean();
           const studentIds = Array.from(new Set(studentEnrollments.map(e => e.studentId?.toString()).filter(Boolean)));
           if (studentIds.length > 0) {
-            recalculateBatchStudents({
+            await recalculateBatchStudents({
               institutionId: doc.institutionId,
-              studentIds
-            }).catch(err => console.error('[Auto-Recalculation Error on Assessment Publish]:', err.message));
+              studentIds,
+              semesterId: studentEnrollments[0]?.semesterId
+            });
           }
         }
       } catch (recalcErr) {

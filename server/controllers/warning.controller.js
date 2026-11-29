@@ -10,6 +10,7 @@ import {
 } from '../services/earlyWarning.service.js';
 import { generateRecommendations } from '../services/recommendation.service.js';
 import { getFacultyAuthorizedSectionIds } from '../services/intervention.service.js';
+import { resolveStudentActiveEnrollment } from '../utils/academicTerm.js';
 
 const fail = (status, message) => {
   const err = new Error(message);
@@ -40,6 +41,8 @@ export const getMyWarnings = async (req, res, next) => {
     const institutionId = req.user.institutionId;
     const { status, page = 1, limit = 20 } = req.query;
 
+    const activeEnrollment = await resolveStudentActiveEnrollment(studentId, institutionId);
+
     const result = await getStudentWarnings({
       studentId,
       institutionId,
@@ -48,11 +51,21 @@ export const getMyWarnings = async (req, res, next) => {
       limit
     });
 
-    // Fetch student's latest risk doc for recommendations & recovery info
-    const latestRisk = await StudentRisk.findOne({
-      studentId,
-      institutionId
-    }).sort({ evaluationTimestamp: -1, updatedAt: -1 }).lean();
+    // Prioritize student's risk doc for their current active term
+    let latestRisk = null;
+    if (activeEnrollment?.semesterId) {
+      latestRisk = await StudentRisk.findOne({
+        studentId,
+        institutionId,
+        semesterId: activeEnrollment.semesterId
+      }).lean();
+    }
+    if (!latestRisk) {
+      latestRisk = await StudentRisk.findOne({
+        studentId,
+        institutionId
+      }).sort({ evaluationTimestamp: -1, updatedAt: -1 }).lean();
+    }
 
     const activeWarningTypes = result.warnings
       .filter(w => w.status !== 'RESOLVED')
