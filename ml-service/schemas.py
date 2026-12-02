@@ -1,6 +1,7 @@
 from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, Field, field_validator
 
+
 class StudentFeatureInput(BaseModel):
     # Attendance
     overall_attendance_pct: float = Field(..., ge=0.0, le=100.0)
@@ -36,6 +37,7 @@ class StudentFeatureInput(BaseModel):
     # Optional client identifier (never used as ML input feature)
     student_id_anon: Optional[str] = None
 
+
 class PredictionResult(BaseModel):
     attendance_shortage_probability: Optional[float] = None
     attendance_shortage_prediction: Optional[int] = None
@@ -55,6 +57,33 @@ class PredictionResult(BaseModel):
     top_feature_contributions: Dict[str, float] = {}
     unavailable_reasons: List[str] = []
 
+
+class AlgorithmObjectivePrediction(BaseModel):
+    algorithm: str
+    algorithm_display: str
+    probability: Optional[float] = None
+    prediction: Optional[int] = None
+    risk_label: str = "UNAVAILABLE"
+    status: str = "AVAILABLE"
+    is_selected_candidate: bool = False
+    top_drivers: List[Dict[str, Any]] = []
+
+
+class ComparePredictionResponse(BaseModel):
+    model_version: str
+    feature_schema_version: str
+    model_status: str
+    prediction_timestamp: str
+    attendance_sufficient: bool
+    academic_sufficient: bool
+    attendance_horizon_days: int = 14
+    academic_horizon_days: int = 30
+    attendance_predictions: Dict[str, AlgorithmObjectivePrediction]
+    academic_predictions: Dict[str, AlgorithmObjectivePrediction]
+    explanations: List[str] = []
+    unavailable_reasons: List[str] = []
+
+
 class BatchPredictionRequest(BaseModel):
     students: List[StudentFeatureInput]
 
@@ -66,9 +95,11 @@ class BatchPredictionRequest(BaseModel):
             raise ValueError("Batch size exceeds maximum limit of 100 students")
         return v
 
+
 class BatchPredictionResponse(BaseModel):
     total_processed: int
     predictions: List[PredictionResult]
+
 
 class ModelInfoResponse(BaseModel):
     model_name: str
@@ -82,9 +113,12 @@ class ModelInfoResponse(BaseModel):
     evaluation_metrics: Dict[str, Any]
     limitations: List[str]
 
+
 class HealthResponse(BaseModel):
     status: str
     service_version: str
     attendance_model_loaded: bool
     academic_model_loaded: bool
+    loaded_models_count: int = 0
+    total_expected_models: int = 6
     model_readiness: str

@@ -1,112 +1,143 @@
 {
-  "model_name": "EduTrust Student Risk Random Forest Pipeline",
-  "model_version": "1.0.0",
+  "model_name": "EduTrust Multi-Model Student Risk Pipeline (Selected Candidate Deployment)",
+  "model_version": "2.0.0",
   "feature_schema_version": "1.0.0",
-  "algorithm": "RandomForestClassifier",
+  "dataset_version": "1.0.0",
+  "algorithm": "Attendance: Decision Tree / Academic: Random Forest",
+  "selected_algorithms": {
+    "attendance": "decision_tree",
+    "academic": "random_forest"
+  },
   "model_status": "DEMO_ONLY",
-  "training_timestamp": "2026-11-27T16:32:07.962725+00:00",
+  "training_timestamp": "2026-12-02T15:57:52.523981+00:00",
   "dataset_source": "edutrust_risk_dev (Synthetic Demonstration Dataset)",
   "number_of_independent_students": 100,
   "total_historical_snapshots": 300,
   "models": {
     "attendance_risk_model": {
+      "algorithm": "Decision Tree",
       "target": "future_attendance_shortage",
       "horizon_days": 14,
       "training_samples": 234,
       "test_samples": 60,
       "evaluation_metrics": {
-        "accuracy": 0.85,
-        "precision": 0.8077,
-        "recall": 0.84,
-        "f1_score": 0.8235,
-        "roc_auc": 0.9451,
-        "pr_auc": 0.929,
-        "brier_score": 0.102
+        "accuracy": 0.7833,
+        "precision": 0.7143,
+        "recall": 0.8,
+        "sensitivity": 0.8,
+        "f1_score": 0.7547,
+        "specificity": 0.7714,
+        "balanced_accuracy": 0.7857,
+        "roc_auc": 0.8497,
+        "pr_auc": 0.8087,
+        "average_precision": 0.7834,
+        "matthews_corrcoef": 0.5647,
+        "cohen_kappa": 0.5618,
+        "brier_score": 0.1714,
+        "log_loss": 2.0907,
+        "false_positive_rate": 0.2286,
+        "false_negative_rate": 0.2,
+        "tp": 20,
+        "tn": 27,
+        "fp": 8,
+        "fn": 5
       },
       "confusion_matrix": {
-        "true_negatives": 30,
-        "false_positives": 5,
-        "false_negatives": 4,
-        "true_positives": 21
-      },
-      "baseline_comparison": {
-        "majority_class_baseline": {
-          "accuracy": 0.5833,
-          "f1_score": 0.0
-        },
-        "current_attendance_threshold_rule": {
-          "accuracy": 0.8333,
-          "precision": 0.8947,
-          "recall": 0.68,
-          "f1_score": 0.7727
-        }
+        "true_negatives": 27,
+        "false_positives": 8,
+        "false_negatives": 5,
+        "true_positives": 20
       },
       "top_features": [
         {
-          "feature": "max_consecutive_absences",
-          "importance": 0.0989,
-          "description": "Longest consecutive absence streak recorded historically"
-        },
-        {
-          "feature": "absence_frequency",
-          "importance": 0.0985,
-          "description": "Ratio of missed classes to total eligible scheduled classes"
+          "feature": "subjects_below_threshold_count",
+          "importance": 0.5362,
+          "description": "Number of academic subjects currently falling below the 75% attendance threshold",
+          "method": "Mean Decrease in Impurity"
         },
         {
           "feature": "avg_normalized_marks",
-          "importance": 0.0971,
-          "description": "Average normalized marks across all completed assessments"
+          "importance": 0.141,
+          "description": "Average normalized marks across all completed assessments",
+          "method": "Mean Decrease in Impurity"
         },
         {
-          "feature": "recent_assessment_avg",
-          "importance": 0.0967,
-          "description": "Average marks in the most recent assessment round"
+          "feature": "academic_decline_points",
+          "importance": 0.119,
+          "description": "Decline in assessment performance between testing periods",
+          "method": "Mean Decrease in Impurity"
         },
         {
-          "feature": "overall_attendance_pct",
-          "importance": 0.0771,
-          "description": "Cumulative attendance percentage across all recorded sessions"
+          "feature": "subjects_academic_difficulties_count",
+          "importance": 0.0692,
+          "description": "Number of subjects with assessment averages below passing mark (40%)",
+          "method": "Mean Decrease in Impurity"
         },
         {
-          "feature": "absent_sessions",
-          "importance": 0.0742,
-          "description": "absent_sessions"
+          "feature": "attended_sessions",
+          "importance": 0.0521,
+          "description": "attended_sessions",
+          "method": "Mean Decrease in Impurity"
         },
         {
-          "feature": "prev_14d_attendance_pct",
-          "importance": 0.0676,
-          "description": "Attendance percentage over the preceding 14-day comparison window"
-        },
-        {
-          "feature": "recent_14d_attendance_pct",
-          "importance": 0.0673,
-          "description": "Attendance percentage over the most recent 14-day window"
-        },
-        {
-          "feature": "subjects_below_threshold_count",
-          "importance": 0.0577,
-          "description": "Number of academic subjects currently falling below the 75% attendance threshold"
+          "feature": "attendance_decline_pct_points",
+          "importance": 0.0479,
+          "description": "Downward drop in attendance between historical comparison periods",
+          "method": "Mean Decrease in Impurity"
         },
         {
           "feature": "prev_assessment_avg",
-          "importance": 0.0577,
-          "description": "Average marks in earlier assessment rounds"
+          "importance": 0.0345,
+          "description": "Average marks in earlier assessment rounds",
+          "method": "Mean Decrease in Impurity"
+        },
+        {
+          "feature": "overall_attendance_pct",
+          "importance": 0.0,
+          "description": "Cumulative attendance percentage across all recorded sessions",
+          "method": "Mean Decrease in Impurity"
+        },
+        {
+          "feature": "total_eligible_sessions",
+          "importance": 0.0,
+          "description": "total_eligible_sessions",
+          "method": "Mean Decrease in Impurity"
+        },
+        {
+          "feature": "absent_sessions",
+          "importance": 0.0,
+          "description": "absent_sessions",
+          "method": "Mean Decrease in Impurity"
         }
       ]
     },
     "academic_risk_model": {
+      "algorithm": "Random Forest",
       "target": "future_academic_difficulty",
-      "horizon_days": 14,
+      "horizon_days": 30,
       "training_samples": 234,
       "test_samples": 60,
       "evaluation_metrics": {
         "accuracy": 0.9333,
         "precision": 0.7647,
         "recall": 1.0,
+        "sensitivity": 1.0,
         "f1_score": 0.8667,
-        "roc_auc": 0.9476,
-        "pr_auc": 0.7906,
-        "brier_score": 0.058
+        "specificity": 0.9149,
+        "balanced_accuracy": 0.9574,
+        "roc_auc": 0.9394,
+        "pr_auc": 0.6886,
+        "average_precision": 0.7248,
+        "matthews_corrcoef": 0.8364,
+        "cohen_kappa": 0.8233,
+        "brier_score": 0.058,
+        "log_loss": 0.1899,
+        "false_positive_rate": 0.0851,
+        "false_negative_rate": 0.0,
+        "tp": 13,
+        "tn": 43,
+        "fp": 4,
+        "fn": 0
       },
       "confusion_matrix": {
         "true_negatives": 43,
@@ -114,75 +145,74 @@
         "false_negatives": 0,
         "true_positives": 13
       },
-      "baseline_comparison": {
-        "majority_class_baseline": {
-          "accuracy": 0.7833,
-          "f1_score": 0.0
-        },
-        "current_attendance_threshold_rule": {
-          "accuracy": 0.7333,
-          "precision": 0.4211,
-          "recall": 0.6154,
-          "f1_score": 0.5
-        }
-      },
       "top_features": [
         {
           "feature": "recent_assessment_avg",
-          "importance": 0.2286,
-          "description": "Average marks in the most recent assessment round"
+          "importance": 0.2485,
+          "description": "Average marks in the most recent assessment round",
+          "method": "Mean Decrease in Impurity"
         },
         {
           "feature": "subjects_academic_difficulties_count",
-          "importance": 0.1316,
-          "description": "Number of subjects with assessment averages below passing mark (40%)"
+          "importance": 0.1435,
+          "description": "Number of subjects with assessment averages below passing mark (40%)",
+          "method": "Mean Decrease in Impurity"
         },
         {
           "feature": "prev_assessment_avg",
-          "importance": 0.1298,
-          "description": "Average marks in earlier assessment rounds"
-        },
-        {
-          "feature": "academic_decline_points",
-          "importance": 0.0926,
-          "description": "Decline in assessment performance between testing periods"
+          "importance": 0.1252,
+          "description": "Average marks in earlier assessment rounds",
+          "method": "Mean Decrease in Impurity"
         },
         {
           "feature": "avg_normalized_marks",
-          "importance": 0.0873,
-          "description": "Average normalized marks across all completed assessments"
+          "importance": 0.0861,
+          "description": "Average normalized marks across all completed assessments",
+          "method": "Mean Decrease in Impurity"
+        },
+        {
+          "feature": "academic_decline_points",
+          "importance": 0.067,
+          "description": "Decline in assessment performance between testing periods",
+          "method": "Mean Decrease in Impurity"
         },
         {
           "feature": "absence_frequency",
-          "importance": 0.057,
-          "description": "Ratio of missed classes to total eligible scheduled classes"
+          "importance": 0.0579,
+          "description": "Ratio of missed classes to total eligible scheduled classes",
+          "method": "Mean Decrease in Impurity"
         },
         {
           "feature": "max_consecutive_absences",
-          "importance": 0.0418,
-          "description": "Longest consecutive absence streak recorded historically"
-        },
-        {
-          "feature": "recent_14d_attendance_pct",
-          "importance": 0.0401,
-          "description": "Attendance percentage over the most recent 14-day window"
+          "importance": 0.0424,
+          "description": "Longest consecutive absence streak recorded historically",
+          "method": "Mean Decrease in Impurity"
         },
         {
           "feature": "overall_attendance_pct",
-          "importance": 0.0386,
-          "description": "Cumulative attendance percentage across all recorded sessions"
+          "importance": 0.0419,
+          "description": "Cumulative attendance percentage across all recorded sessions",
+          "method": "Mean Decrease in Impurity"
+        },
+        {
+          "feature": "recent_14d_attendance_pct",
+          "importance": 0.039,
+          "description": "Attendance percentage over the most recent 14-day window",
+          "method": "Mean Decrease in Impurity"
         },
         {
           "feature": "lowest_subject_attendance_pct",
           "importance": 0.0268,
-          "description": "Lowest recorded attendance percentage in any individual subject"
+          "description": "Lowest recorded attendance percentage in any individual subject",
+          "method": "Mean Decrease in Impurity"
         }
       ]
     }
   },
   "limitations": [
-    "Trained on synthetic demonstration data; not validated for real-world academic decisions.",
-    "Historical timeline is bounded to 8 weeks; model status strictly designated as DEMO_ONLY.",
-    "Operational decisions must prioritize validated rule-based policies."
+    "Trained on synthetic demonstration data (edutrust_risk_dev: 300 snapshots across 100 students); status remains strictly DEMO_ONLY.",
+    "Historical observation window is bounded to 8 weeks with 3 weekly snapshots; future academic target covers a 14-day post-cutoff window within the 30-day lookahead design.",
+    "Temporal validation (SNAP_1+SNAP_2 -> SNAP_3) evaluates intra-cohort time shift on the same student cohort rather than unseen incoming students.",
+    "Operational academic risk classifications and early warnings continue to use validated deterministic institutional rules with graceful ML fallback."
   ]
 }

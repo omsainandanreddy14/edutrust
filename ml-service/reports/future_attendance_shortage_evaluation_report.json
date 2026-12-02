@@ -1,0 +1,39 @@
+{
+  "target": "future_attendance_shortage",
+  "sample_count": 60,
+  "positive_count": 25,
+  "negative_count": 35,
+  "model_metrics": {
+    "accuracy": 0.7833,
+    "precision": 0.7143,
+    "recall": 0.8,
+    "f1_score": 0.7547,
+    "roc_auc": 0.8497,
+    "pr_auc": 0.8087,
+    "average_precision": 0.7834,
+    "brier_score": 0.1714,
+    "specificity": 0.7714,
+    "balanced_accuracy": 0.7857,
+    "matthews_corrcoef": 0.5647,
+    "cohen_kappa": 0.5618,
+    "log_loss": 2.0907
+  },
+  "confusion_matrix": {
+    "true_negatives": 27,
+    "false_positives": 8,
+    "false_negatives": 5,
+    "true_positives": 20
+  },
+  "baseline_comparison": {
+    "majority_class_baseline": {
+      "accuracy": 0.5833,
+      "f1_score": 0.0
+    },
+    "current_attendance_threshold_rule": {
+      "accuracy": 0.8333,
+      "precision": 0.8947,
+      "recall": 0.68,
+      "f1_score": 0.7727
+    }
+  }
+}

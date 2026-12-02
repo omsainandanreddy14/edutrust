@@ -7,7 +7,11 @@ import {
   getStudentsRiskList,
   getStudentRiskDetails,
   getRiskDashboard,
-  getMyRiskAssessment
+  getMyRiskAssessment,
+  getMlModelComparison,
+  getMlSelectedModelsController,
+  getMlComparisonGraph,
+  compareMlPredictions
 } from '../controllers/risk.controller.js';
 
 const router = express.Router();
@@ -16,6 +20,12 @@ const router = express.Router();
 router.use(requireAuth);
 
 const staffRoles = requireRole('SUPER_ADMIN', 'INSTITUTION_ADMIN', 'FACULTY');
+
+// Multi-Model ML Comparison & Evaluation endpoints (DEMO_ONLY analytics for authorized staff/admins)
+router.get('/ml/comparison', staffRoles, getMlModelComparison);
+router.get('/ml/selected', staffRoles, getMlSelectedModelsController);
+router.get('/ml/graphs/:filename', staffRoles, getMlComparisonGraph);
+router.post('/ml/compare-predict', staffRoles, compareMlPredictions);
 
 // Evaluation endpoints
 router.post('/evaluate/:studentId', staffRoles, evaluateSingleStudent);

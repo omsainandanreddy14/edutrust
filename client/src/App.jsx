@@ -37,6 +37,7 @@ import { RoomManagement } from './pages/admin/RoomManagement';
 import { TimetableManagement } from './pages/admin/TimetableManagement';
 import { FacultyTimetable } from './pages/faculty/FacultyTimetable';
 import { StudentTimetable } from './pages/student/StudentTimetable';
+import { MLComparisonPage } from './pages/admin/MLComparisonPage';
 
 const RootRedirect = () => {
   const { user, loading } = useAuth();
@@ -130,6 +131,7 @@ export default function App() {
             />
             <Route path="/super-admin/academic-structure" element={<RoleBasedRoute allowedRoles={['SUPER_ADMIN']}><AcademicStructureOverview /></RoleBasedRoute>} />
             <Route path="/super-admin/academic-activity" element={<RoleBasedRoute allowedRoles={['SUPER_ADMIN']}><AcademicActivityPage /></RoleBasedRoute>} />
+            <Route path="/super-admin/ml-comparison" element={<RoleBasedRoute allowedRoles={['SUPER_ADMIN']}><MLComparisonPage /></RoleBasedRoute>} />
 
             {/* INSTITUTION ADMIN ROUTES */}
             <Route
@@ -201,6 +203,7 @@ export default function App() {
             <Route path="/admin/assessments" element={<RoleBasedRoute allowedRoles={['INSTITUTION_ADMIN']}><AssessmentPage /></RoleBasedRoute>} />
             <Route path="/admin/assessment-results" element={<RoleBasedRoute allowedRoles={['INSTITUTION_ADMIN']}><AssessmentPage resultsMode /></RoleBasedRoute>} />
             <Route path="/admin/attendance" element={<RoleBasedRoute allowedRoles={['INSTITUTION_ADMIN']}><AttendancePage /></RoleBasedRoute>} />
+            <Route path="/admin/ml-comparison" element={<RoleBasedRoute allowedRoles={['INSTITUTION_ADMIN', 'SUPER_ADMIN']}><MLComparisonPage /></RoleBasedRoute>} />
 
             {/* FACULTY ROUTES */}
             <Route
@@ -229,6 +232,7 @@ export default function App() {
             <Route path="/faculty/assessment-results" element={<RoleBasedRoute allowedRoles={['FACULTY']}><AssessmentPage resultsMode /></RoleBasedRoute>} />
             <Route path="/faculty/attendance" element={<RoleBasedRoute allowedRoles={['FACULTY']}><AttendancePage /></RoleBasedRoute>} />
             <Route path="/faculty/timetable" element={<RoleBasedRoute allowedRoles={['FACULTY']}><FacultyTimetable /></RoleBasedRoute>} />
+            <Route path="/faculty/ml-comparison" element={<RoleBasedRoute allowedRoles={['FACULTY']}><MLComparisonPage /></RoleBasedRoute>} />
 
             {/* STUDENT ROUTES */}
             <Route

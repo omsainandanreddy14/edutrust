@@ -1,5 +1,12 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ML_SERVICE_DIR = path.resolve(__dirname, '../../ml-service');
 
 const getMlServiceUrl = () => process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000';
 const isMlEnabled = () => process.env.ML_ENABLED === 'true' || process.env.ML_DEMO_MODE === 'true';
@@ -207,5 +214,170 @@ export const predictBatchRiskMl = async (featuresList) => {
       available: false,
       fallbackReason: err.name === 'AbortError' ? 'Batch ML timeout' : err.message
     }));
+  }
+};
+
+/**
+ * Fetch comprehensive multi-model comparison metrics & EDA from FastAPI ML service,
+ * with read-only fallback to saved model_comparison_metrics.json if ML service is offline.
+ */
+export const getMlComparisonData = async () => {
+  const timeoutMs = getTimeoutMs();
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetch(`${getMlServiceUrl()}/models/comparison`, {
+      method: 'GET',
+      headers: {
+        'Accept': 'application/json',
+        ...(getApiKey() ? { 'X-API-Key': getApiKey() } : {})
+      },
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+
+    if (res.ok) {
+      const data = await res.json();
+      return { mlServiceLive: true, source: 'ml-service', data };
+    }
+  } catch (err) {
+    clearTimeout(timeoutId);
+  }
+
+  // Fallback to persisted offline metrics report if FastAPI service is unreachable
+  const reportPath = path.join(ML_SERVICE_DIR, 'reports', 'model_comparison_metrics.json');
+  try {
+    const raw = await fs.readFile(reportPath, 'utf-8');
+    return { mlServiceLive: false, source: 'persisted-report', data: JSON.parse(raw) };
+  } catch (readErr) {
+    return { mlServiceLive: false, source: 'unavailable', data: null, error: 'Model comparison report not available' };
+  }
+};
+
+/**
+ * Fetch selected candidate model configuration.
+ */
+export const getMlSelectedModels = async () => {
+  const timeoutMs = getTimeoutMs();
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetch(`${getMlServiceUrl()}/models/selected`, {
+      method: 'GET',
+      headers: {
+        'Accept': 'application/json',
+        ...(getApiKey() ? { 'X-API-Key': getApiKey() } : {})
+      },
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+
+    if (res.ok) {
+      return { mlServiceLive: true, data: await res.json() };
+    }
+  } catch (err) {
+    clearTimeout(timeoutId);
+  }
+
+  const selPath = path.join(ML_SERVICE_DIR, 'models', 'selected_models.json');
+  try {
+    const raw = await fs.readFile(selPath, 'utf-8');
+    return { mlServiceLive: false, data: JSON.parse(raw) };
+  } catch (readErr) {
+    return { mlServiceLive: false, data: null };
+  }
+};
+
+/**
+ * Fetch PNG graph binary from ML service or local reports/graphs directory.
+ */
+export const getMlReportGraphBuffer = async (filename) => {
+  if (!/^[a-zA-Z0-9_-]+\.png$/.test(filename)) {
+    return null;
+  }
+
+  const timeoutMs = getTimeoutMs();
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetch(`${getMlServiceUrl()}/reports/graphs/${encodeURIComponent(filename)}`, {
+      method: 'GET',
+      headers: {
+        ...(getApiKey() ? { 'X-API-Key': getApiKey() } : {})
+      },
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+    if (res.ok) {
+      const arrayBuf = await res.arrayBuffer();
+      return Buffer.from(arrayBuf);
+    }
+  } catch (err) {
+    clearTimeout(timeoutId);
+  }
+
+  const localPath = path.join(ML_SERVICE_DIR, 'reports', 'graphs', filename);
+  try {
+    return await fs.readFile(localPath);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Compare predictions from all 3 algorithms (RF, LR, DT) side-by-side for demonstration/comparison.
+ * Strictly returns live predictions from FastAPI /predict/compare without fabricating outputs on failure.
+ */
+export const compareStudentRiskMl = async (featuresOrPayload, isRawPayload = false) => {
+  if (!isMlEnabled()) {
+    return {
+      available: false,
+      reason: 'ML predictions disabled in configuration (ML_ENABLED=false)'
+    };
+  }
+
+  const payload = isRawPayload ? featuresOrPayload : formatFeaturesForMl(featuresOrPayload);
+  const timeoutMs = getTimeoutMs();
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetch(`${getMlServiceUrl()}/predict/compare`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        ...(getApiKey() ? { 'X-API-Key': getApiKey() } : {})
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      return {
+        available: false,
+        reason: `ML service responded with HTTP ${res.status}: ${errText}`
+      };
+    }
+
+    const comparison = await res.json();
+    return {
+      available: true,
+      payload,
+      comparison
+    };
+  } catch (err) {
+    clearTimeout(timeoutId);
+    return {
+      available: false,
+      reason: err.name === 'AbortError'
+        ? `ML service timed out after ${timeoutMs}ms`
+        : `ML service unreachable: ${err.message}`
+    };
   }
 };

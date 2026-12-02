@@ -1,4 +1,4 @@
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any, Optional
 import numpy as np
 import pandas as pd
 import shap
@@ -71,22 +71,65 @@ class ShapExplainabilityEngine:
 
 def get_global_feature_importance(pipeline, top_n: int = 10) -> List[Dict[str, Any]]:
     """
-    Extracts global feature importances (Mean Decrease in Impurity) from Random Forest classifier.
+    Extracts global feature importances from tree-based models (MDI) or
+    normalized absolute standardized coefficients from Logistic Regression.
     """
     model = pipeline.named_steps.get("classifier") if pipeline else None
-    if not model or not hasattr(model, "feature_importances_"):
+    if not model:
         return []
 
-    importances = model.feature_importances_
-    features = FEATURE_COLUMNS
+    if hasattr(model, "feature_importances_"):
+        importances = model.feature_importances_
+        method = "Mean Decrease in Impurity"
+    elif hasattr(model, "coef_"):
+        abs_coefs = np.abs(model.coef_[0])
+        total = float(abs_coefs.sum())
+        importances = abs_coefs / total if total > 0 else abs_coefs
+        method = "Normalized Absolute Coefficient"
+    else:
+        return []
 
+    features = FEATURE_COLUMNS
     ranked = sorted(
-        [{"feature": f, "importance": round(float(imp), 4), "description": FEATURE_DESCRIPTIONS.get(f, f)}
-         for f, imp in zip(features, importances)],
+        [
+            {
+                "feature": f,
+                "importance": round(float(imp), 4),
+                "description": FEATURE_DESCRIPTIONS.get(f, f),
+                "method": method,
+            }
+            for f, imp in zip(features, importances)
+        ],
         key=lambda x: x["importance"],
-        reverse=True
+        reverse=True,
     )
-    return ranked[:top_n]
+    return ranked[:top_n] if top_n else ranked
+
+
+def get_logistic_coefficients(pipeline) -> List[Dict[str, Any]]:
+    """
+    Extracts standardized coefficients, absolute magnitude, and odds ratios for Logistic Regression.
+    """
+    model = pipeline.named_steps.get("classifier") if pipeline else None
+    if not model or not hasattr(model, "coef_"):
+        return []
+
+    coefs = model.coef_[0]
+    intercept = float(model.intercept_[0]) if hasattr(model, "intercept_") else 0.0
+    items = []
+    for f, c in zip(FEATURE_COLUMNS, coefs):
+        c_float = float(c)
+        items.append({
+            "feature": f,
+            "coefficient": round(c_float, 4),
+            "abs_coefficient": round(abs(c_float), 4),
+            "odds_ratio": round(float(np.exp(np.clip(c_float, -20, 20))), 4),
+            "direction": "Increases Risk" if c_float > 0 else ("Decreases Risk" if c_float < 0 else "Neutral"),
+            "intercept": round(intercept, 4),
+            "description": FEATURE_DESCRIPTIONS.get(f, f),
+        })
+    items.sort(key=lambda x: x["abs_coefficient"], reverse=True)
+    return items
 
 def generate_descriptive_observations(
     input_data: Dict[str, Any],
@@ -138,7 +181,7 @@ def generate_descriptive_observations(
 def generate_individual_explanation(
     input_data: Dict[str, Any],
     probability: float,
-    global_importances: List[Dict[str, Any]] = None,
+    global_importances: Optional[List[Dict[str, Any]]] = None,
     target_type: str = "ATTENDANCE"
 ) -> List[str]:
     """

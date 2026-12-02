@@ -13,6 +13,7 @@
     "test:risk": "node tests/riskPrediction.test.js",
     "test:hybrid": "node tests/hybridRisk.test.js",
     "test:ml-fallback": "node tests/mlFallback.test.js",
+    "test:ml-comparison": "node tests/multiModelMlIntegration.test.js",
     "test:warnings": "node tests/earlyWarning.test.js",
     "test:phase3-refinements": "node tests/phase3Refinements.test.js",
     "test:interventions": "node tests/intervention.test.js",

@@ -63,6 +63,7 @@ export const Sidebar = () => {
     { label: 'Dashboard', path: '/super-admin/dashboard', icon: LayoutDashboard },
     { label: 'Institutions', path: '/super-admin/institutions', icon: Building2 },
     { label: 'Academic Structure', path: '/super-admin/academic-structure', icon: Layers },
+    { label: 'ML Comparison', path: '/super-admin/ml-comparison', icon: GitCompare },
     { label: 'Users', path: '/super-admin/users', icon: Users },
     { label: 'System Activity', path: '/super-admin/activity', icon: Activity },
     { label: 'Settings', path: '/super-admin/settings', icon: Settings },
@@ -80,6 +81,7 @@ export const Sidebar = () => {
     { label: 'Assessment Results', path: '/admin/assessment-results', icon: ClipboardList },
     { label: 'Participation', path: '/admin/participation', icon: UserCheck },
     { label: 'Academic Records', path: '/admin/academic-records', icon: FileCheck },
+    { label: 'ML Comparison', path: '/admin/ml-comparison', icon: GitCompare },
     { label: 'Activity Audit', path: '/admin/activity', icon: Activity },
     { label: 'Profile', path: '/admin/profile', icon: User }
   ];
@@ -116,6 +118,7 @@ export const Sidebar = () => {
     { label: 'Assessments', path: '/faculty/assessments', icon: FileCheck },
     { label: 'Assessment Results', path: '/faculty/assessment-results', icon: ClipboardList },
     { label: 'Participation', path: '/faculty/participation', icon: UserCheck },
+    { label: 'ML Comparison', path: '/faculty/ml-comparison', icon: GitCompare },
     { label: 'Profile', path: '/faculty/profile', icon: User }
   ];
 

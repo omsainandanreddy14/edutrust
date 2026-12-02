@@ -1,0 +1,39 @@
+{
+  "target": "future_academic_difficulty",
+  "sample_count": 60,
+  "positive_count": 13,
+  "negative_count": 47,
+  "model_metrics": {
+    "accuracy": 0.9333,
+    "precision": 0.7647,
+    "recall": 1.0,
+    "f1_score": 0.8667,
+    "roc_auc": 0.9394,
+    "pr_auc": 0.6886,
+    "average_precision": 0.7248,
+    "brier_score": 0.058,
+    "specificity": 0.9149,
+    "balanced_accuracy": 0.9574,
+    "matthews_corrcoef": 0.8364,
+    "cohen_kappa": 0.8233,
+    "log_loss": 0.1899
+  },
+  "confusion_matrix": {
+    "true_negatives": 43,
+    "false_positives": 4,
+    "false_negatives": 0,
+    "true_positives": 13
+  },
+  "baseline_comparison": {
+    "majority_class_baseline": {
+      "accuracy": 0.7833,
+      "f1_score": 0.0
+    },
+    "current_attendance_threshold_rule": {
+      "accuracy": 0.7333,
+      "precision": 0.4211,
+      "recall": 0.6154,
+      "f1_score": 0.5
+    }
+  }
+}

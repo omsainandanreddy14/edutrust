@@ -1,0 +1,22 @@
+{
+  "model_version": "2.0.0",
+  "feature_schema_version": "1.0.0",
+  "model_status": "DEMO_ONLY",
+  "training_timestamp": "2026-12-02T15:57:52.523981+00:00",
+  "selected": {
+    "attendance": {
+      "algorithm": "decision_tree",
+      "algorithm_display": "Decision Tree",
+      "artifact_path": "decision_tree_attendance.joblib",
+      "cv_composite_score": 0.8152,
+      "justification": "Decision Tree achieved the highest 5-fold StratifiedGroupKFold CV composite score (0.8152 vs runner-up Random Forest 0.8147), balancing CV F1 (0.7709), PR-AUC (0.8402), and Recall (0.8506). On the untouched test set, it delivers Recall=0.8000, F1=0.7547, PR-AUC=0.8087, FNR=0.2000, and Brier Score=0.1714."
+    },
+    "academic": {
+      "algorithm": "random_forest",
+      "algorithm_display": "Random Forest",
+      "artifact_path": "random_forest_academic.joblib",
+      "cv_composite_score": 0.8844,
+      "justification": "Random Forest achieved the highest 5-fold StratifiedGroupKFold CV composite score (0.8844 vs runner-up Logistic Regression 0.8561), balancing CV F1 (0.8744), PR-AUC (0.7452), and Recall (1.0000). On the untouched test set, it delivers Recall=1.0000, F1=0.8667, PR-AUC=0.6886, FNR=0.0000, and Brier Score=0.0580."
+    }
+  }
+}

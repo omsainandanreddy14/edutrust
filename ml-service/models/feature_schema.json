@@ -1,0 +1,131 @@
+{
+  "feature_schema_version": "1.0.0",
+  "feature_count": 25,
+  "features": [
+    {
+      "name": "overall_attendance_pct",
+      "description": "Cumulative attendance percentage across all recorded sessions",
+      "dtype": "float/int"
+    },
+    {
+      "name": "total_eligible_sessions",
+      "description": "total_eligible_sessions",
+      "dtype": "float/int"
+    },
+    {
+      "name": "attended_sessions",
+      "description": "attended_sessions",
+      "dtype": "float/int"
+    },
+    {
+      "name": "absent_sessions",
+      "description": "absent_sessions",
+      "dtype": "float/int"
+    },
+    {
+      "name": "recent_14d_attendance_pct",
+      "description": "Attendance percentage over the most recent 14-day window",
+      "dtype": "float/int"
+    },
+    {
+      "name": "prev_14d_attendance_pct",
+      "description": "Attendance percentage over the preceding 14-day comparison window",
+      "dtype": "float/int"
+    },
+    {
+      "name": "attendance_decline_pct_points",
+      "description": "Downward drop in attendance between historical comparison periods",
+      "dtype": "float/int"
+    },
+    {
+      "name": "lowest_subject_attendance_pct",
+      "description": "Lowest recorded attendance percentage in any individual subject",
+      "dtype": "float/int"
+    },
+    {
+      "name": "subjects_below_threshold_count",
+      "description": "Number of academic subjects currently falling below the 75% attendance threshold",
+      "dtype": "float/int"
+    },
+    {
+      "name": "current_consecutive_absences",
+      "description": "Number of consecutive classes missed immediately prior to evaluation",
+      "dtype": "float/int"
+    },
+    {
+      "name": "max_consecutive_absences",
+      "description": "Longest consecutive absence streak recorded historically",
+      "dtype": "float/int"
+    },
+    {
+      "name": "absence_frequency",
+      "description": "Ratio of missed classes to total eligible scheduled classes",
+      "dtype": "float/int"
+    },
+    {
+      "name": "is_trend_declining",
+      "description": "Whether attendance velocity indicates an active downward trajectory",
+      "dtype": "float/int"
+    },
+    {
+      "name": "avg_normalized_marks",
+      "description": "Average normalized marks across all completed assessments",
+      "dtype": "float/int"
+    },
+    {
+      "name": "recent_assessment_avg",
+      "description": "Average marks in the most recent assessment round",
+      "dtype": "float/int"
+    },
+    {
+      "name": "prev_assessment_avg",
+      "description": "Average marks in earlier assessment rounds",
+      "dtype": "float/int"
+    },
+    {
+      "name": "academic_decline_points",
+      "description": "Decline in assessment performance between testing periods",
+      "dtype": "float/int"
+    },
+    {
+      "name": "completed_assessments_count",
+      "description": "Total count of graded assessment submissions",
+      "dtype": "float/int"
+    },
+    {
+      "name": "assessment_participation_rate",
+      "description": "Ratio of completed assessments to expected assessments",
+      "dtype": "float/int"
+    },
+    {
+      "name": "subjects_academic_difficulties_count",
+      "description": "Number of subjects with assessment averages below passing mark (40%)",
+      "dtype": "float/int"
+    },
+    {
+      "name": "attendance_records_count",
+      "description": "attendance_records_count",
+      "dtype": "float/int"
+    },
+    {
+      "name": "assessment_results_count",
+      "description": "assessment_results_count",
+      "dtype": "float/int"
+    },
+    {
+      "name": "missing_attendance_indicator",
+      "description": "missing_attendance_indicator",
+      "dtype": "float/int"
+    },
+    {
+      "name": "missing_academic_indicator",
+      "description": "missing_academic_indicator",
+      "dtype": "float/int"
+    },
+    {
+      "name": "is_data_sufficient",
+      "description": "Data availability indicator for reliable evaluation",
+      "dtype": "float/int"
+    }
+  ]
+}

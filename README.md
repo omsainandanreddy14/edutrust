@@ -516,6 +516,55 @@ Module 1 provides the foundation for:
 - **Module 5**: Evidence & Verification
 - **Module 6**: Offline-First Data Capture
 - **Module 7**: Synchronization + Duplicate + Conflict Resolution
-- **Module 8**: Random Forest Early-Warning Prediction
+- **Module 8**: Multi-Model Early-Warning Prediction (`DEMO_ONLY`)
 - **Module 9**: Record Verification + Audit Trail
 - **Module 10**: Analytics + Research Evaluation
+
+---
+
+## Multi-Model ML Training, Execution & API Documentation (`DEMO_ONLY`)
+
+EduTrust includes a Python FastAPI Machine Learning service (`ml-service/`) evaluating **three algorithms** (**Random Forest**, **Logistic Regression**, and **Decision Tree**) across **two prediction objectives** (**14-day Attendance Shortage** and **30-day lookahead Academic Difficulty**), producing **six trained classification pipelines**.
+
+> **Operational Safety Notice:** Synthetic ML models remain strictly tagged `DEMO_ONLY` and never override deterministic rule-based operational risk statuses or early warnings.
+
+### 1. Training Pipeline & Report Generation
+
+```bash
+cd ml-service
+.\.venv\Scripts\python.exe train_model.py
+```
+
+Running `train_model.py` executes:
+- Automated Exploratory Data Analysis (`eda.py`) on `ml-service/datasets/risk_features_dataset.csv`
+- Identical 80:20 student-grouped train/test splitting (`GroupShuffleSplit`, `random_state=42`) & 5-fold `StratifiedGroupKFold` CV (`preprocess.py`)
+- `GridSearchCV` hyperparameter tuning and pre-test candidate selection (`train_model.py`)
+- Untouched test evaluation, student-grouped 95% bootstrap CIs, inference timing, and temporal validation (`evaluate_model.py`)
+- Generation of all 6 model `.joblib` artifacts in `ml-service/models/`, JSON schemas/reports in `ml-service/reports/`, 65 high-resolution PNG graphs in `ml-service/reports/graphs/`, and the 14-sheet workbook `EduTrust_ML_Model_Comparison.xlsx` at repository root.
+
+### 2. Running the FastAPI ML Service & Tests
+
+```bash
+cd ml-service
+.\.venv\Scripts\uvicorn.exe app:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m pytest -v
+```
+
+### 3. ML Service & Node.js Backend Endpoints
+
+**Python FastAPI (`http://127.0.0.1:8000`)** *(protected by `X-API-Key` when `ML_SERVICE_API_KEY` is configured)*:
+- `GET /health` — Service readiness and loaded model count (`6/6`)
+- `GET /model/info` — Selected operational model metadata and horizons
+- `GET /models/comparison` — Complete EDA, CV, test metrics, hyperparameters, feature importance, and graph catalog (`model_comparison_metrics.json`)
+- `GET /models/selected` — Selected candidate models (`selected_models.json`) and rationale
+- `GET /reports/graphs/{filename}` — Streams PNG evaluation charts securely
+- `POST /predict` — Single-student prediction using selected candidate models (with independent attendance/academic sufficiency checks)
+- `POST /predict/compare` — Side-by-side inference across Random Forest, Logistic Regression, and Decision Tree
+- `POST /predict/batch` — Batch inference up to 100 students
+
+**Node.js Backend Proxy Endpoints (`http://127.0.0.1:5000/api/risk/ml/*`)** *(JWT + `SUPER_ADMIN`/`INSTITUTION_ADMIN`/`FACULTY` RBAC + Multi-Tenant Isolated)*:
+- `GET /api/risk/ml/comparison` — Fetches multi-model benchmark metrics & EDA (with read-only persisted report fallback if FastAPI is offline)
+- `GET /api/risk/ml/selected` — Fetches selected candidate configuration
+- `GET /api/risk/ml/graphs/:filename` — Authenticated PNG graph proxy
+- `POST /api/risk/ml/compare-predict` — Accepts `{ studentId }` (tenant-scoped student telemetry) or `{ features }` (25-feature demo payload) for live 3-algorithm comparison (`DEMO_ONLY`)
+- Frontend UI Route: `/admin/ml-comparison`, `/super-admin/ml-comparison`, `/faculty/ml-comparison`

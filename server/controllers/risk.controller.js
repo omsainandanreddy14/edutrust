@@ -9,6 +9,13 @@ import { evaluateHybridRisk } from '../services/hybridRisk.service.js';
 import { evaluateAndSyncWarnings } from '../services/earlyWarning.service.js';
 import { resolveCurrentAcademicYear, resolveStudentActiveEnrollment } from '../utils/academicTerm.js';
 import { logAudit } from '../utils/auditLogger.js';
+import {
+  formatFeaturesForMl,
+  getMlComparisonData,
+  getMlSelectedModels,
+  getMlReportGraphBuffer,
+  compareStudentRiskMl
+} from '../services/mlPrediction.service.js';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const oid = (v, name = 'id') => {
@@ -720,6 +727,177 @@ export const getMyRiskAssessment = async (req, res, next) => {
 
     req.params.studentId = req.user.id;
     return getStudentRiskDetails(req, res, next);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/risk/ml/comparison
+ * Authorized staff/admins retrieve multi-model evaluation metrics & dataset EDA.
+ */
+export const getMlModelComparison = async (req, res, next) => {
+  try {
+    if (req.user.role === 'STUDENT') {
+      throw fail(403, 'Students are not authorized to access ML model comparison analytics');
+    }
+
+    const result = await getMlComparisonData();
+    if (!result.data) {
+      return res.status(503).json({
+        success: false,
+        message: result.error || 'ML model comparison metrics are currently unavailable'
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      mlServiceLive: result.mlServiceLive,
+      source: result.source,
+      data: result.data
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/risk/ml/selected
+ * Retrieve selected candidate model configuration and justification.
+ */
+export const getMlSelectedModelsController = async (req, res, next) => {
+  try {
+    if (req.user.role === 'STUDENT') {
+      throw fail(403, 'Unauthorized');
+    }
+
+    const result = await getMlSelectedModels();
+    if (!result.data) {
+      return res.status(404).json({
+        success: false,
+        message: 'Selected model configuration not found'
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      mlServiceLive: result.mlServiceLive,
+      data: result.data
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/risk/ml/graphs/:filename
+ * Securely streams generated PNG evaluation graphs for authorized staff/admins.
+ */
+export const getMlComparisonGraph = async (req, res, next) => {
+  try {
+    if (req.user.role === 'STUDENT') {
+      throw fail(403, 'Unauthorized');
+    }
+
+    const { filename } = req.params;
+    if (!/^[a-zA-Z0-9_-]+\.png$/.test(filename)) {
+      throw fail(400, 'Invalid graph filename');
+    }
+
+    const buffer = await getMlReportGraphBuffer(filename);
+    if (!buffer) {
+      throw fail(404, 'Requested graph not found');
+    }
+
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.send(buffer);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/risk/ml/compare-predict
+ * Side-by-side demonstration prediction across Random Forest, Logistic Regression, and Decision Tree.
+ * Supports either { studentId } (real tenant-scoped student telemetry) or { features } (manual telemetry).
+ * Strictly read-only DEMO_ONLY; never mutates operational StudentRisk documents.
+ */
+export const compareMlPredictions = async (req, res, next) => {
+  try {
+    if (req.user.role === 'STUDENT') {
+      throw fail(403, 'Students are not authorized to run comparative ML simulations');
+    }
+
+    const { studentId, features: customFeatures } = req.body || {};
+    let mlPayload = null;
+    let studentMeta = null;
+    let ruleBasedReference = null;
+
+    if (studentId) {
+      const studentObjectId = oid(studentId, 'studentId');
+      const tenantScope = getTenantScope(req);
+
+      const student = await User.findOne({
+        _id: studentObjectId,
+        role: 'STUDENT',
+        ...(tenantScope.institutionId ? { institutionId: tenantScope.institutionId } : {})
+      }).lean();
+
+      if (!student) {
+        throw fail(404, 'Student not found in your authorized institution');
+      }
+
+      const enrollment = await resolveStudentActiveEnrollment(studentObjectId, student.institutionId);
+      if (!enrollment) {
+        throw fail(404, 'No active enrollment found for this student');
+      }
+
+      if (req.user.role === 'FACULTY') {
+        const authorizedSections = await getFacultyAuthorizedSections(req.user.id, student.institutionId);
+        const studentSectionId = String(enrollment.sectionId?._id || enrollment.sectionId);
+        if (!authorizedSections.includes(studentSectionId)) {
+          throw fail(403, 'Faculty is not assigned to teach this student\'s section');
+        }
+      }
+
+      const extracted = await extractStudentRiskFeatures({
+        institutionId: student.institutionId,
+        studentId: studentObjectId,
+        enrollment
+      });
+      mlPayload = formatFeaturesForMl(extracted);
+      const ruleEval = evaluateRisk(extracted);
+
+      studentMeta = {
+        studentId: student._id,
+        fullName: student.fullName,
+        email: student.email,
+        registrationNumber: student.registrationNumber || ''
+      };
+      ruleBasedReference = {
+        riskLevel: ruleEval.riskLevel,
+        riskScore: ruleEval.riskScore,
+        dataStatus: extracted.dataCompleteness?.status || 'UNKNOWN',
+        reasons: ruleEval.riskReasons || []
+      };
+    } else if (customFeatures && typeof customFeatures === 'object') {
+      mlPayload = customFeatures;
+    } else {
+      throw fail(400, 'Either studentId or features object must be provided');
+    }
+
+    const mlResult = await compareStudentRiskMl(mlPayload, true);
+
+    res.status(200).json({
+      success: true,
+      mlServiceAvailable: mlResult.available,
+      fallbackReason: mlResult.available ? null : mlResult.reason,
+      student: studentMeta,
+      inputFeatures: mlPayload,
+      ruleBasedReference,
+      comparison: mlResult.available ? mlResult.comparison : null
+    });
   } catch (error) {
     next(error);
   }
